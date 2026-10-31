@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Checks every answer and summarises a results directory. Exits 1 if anything is wrong or missing.
 
-Usage: analyze.py <results dir> <plan.json>
-Answers are checked against the independent oracle. Needs local data and pyarrow.
+Usage: analyze.py <results dir> <plan.json> [--reference] [--data-root DIR]
+Without --reference, answers are checked against the independent oracle. Needs local data and pyarrow.
+With --reference (cloud), every method must agree with NO_CACHE query by query, and coverage must agree across methods.
+--data-root checks cloud results against the oracle on a local copy of the same data, for example the pilot against local SF10.
+File names differ between copies, so coverage is then compared by size only.
 
 Timing rule, stated before the run:
 A method's cost is reported as a ratio of total workload to NO_CACHE in the same cell, with a 95% bootstrap interval over queries,
@@ -25,7 +28,9 @@ MIN_EFFECT = 0.05
 SUM_REL_TOL = Decimal("1e-12")
 SUM_ABS_TOL = Decimal("1e-6")
 results = pathlib.Path(sys.argv[1])
-plan = json.load(open(sys.argv[2]))
+data_root = sys.argv[sys.argv.index("--data-root") + 1] if "--data-root" in sys.argv else None
+plan = json.loads(open(sys.argv[2]).read().replace("s3://BUCKET/data", data_root or "data"))
+use_reference = "--reference" in sys.argv
 problems = dict(mismatches=[], failed_runs=[], missing_runs=[], short_runs=[], hit_disagreement=[], identity_mismatch=[], skipped_runs=[])
 PAIRS = [("PCC_INLINE", "PCC"), ("PCC_INLINE", "EXACT_FILE"), ("PCC", "EXACT_FILE"), ("NAIVE_CACHE", "PCC_INLINE")]
 BOOTSTRAPS = 2000
@@ -78,11 +83,12 @@ def describe(low, high):
 
 summary = dict(cells=[], pairs=[], table3=[], identity=json.load(open(results / "identity.json")) if (results / "identity.json").exists() else None)
 loaded = {}
+covers = {}
 for cell in plan["cells"]:
     trace_len = sum(1 for x in open(cell["trace"]) if x.strip())
     methods = cell.get("methods", plan["methods"])
     repeats = cell.get("repeats", plan["repeats"])
-    oracle = oracle_for(cell)
+    oracle = None if use_reference and not data_root else oracle_for(cell)
     runs = {}
     for label in methods:
         for rep in range(repeats):
@@ -107,18 +113,36 @@ for cell in plan["cells"]:
             runs.setdefault(label, []).append(dict(info=info, queries=qs))
     loaded[cell["name"]] = runs
     # every run of every method answers every query correctly, or it is reported
+    reference = None
+    if use_reference and not data_root:
+        source = runs.get("NO_CACHE") or loaded.get(cell.get("baseline_of"), {}).get("NO_CACHE")
+        if source:
+            reference = source[0]["queries"]
+        else:
+            problems["missing_runs"].append(dict(cell=cell["name"], method="NO_CACHE reference"))
+    cover_seen = covers.setdefault((cell["layout"], cell["trace"]), {})
     for label, reps in runs.items():
         for k, run in enumerate(reps):
             for i, q in enumerate(run["queries"]):
-                want = oracle[q["seq"]]
-                bad = q["result_count"] != want["count"] or not same_sum(q["result_sum"], want["sum"])
-                groups = want["groups"]
+                if use_reference and not data_root:
+                    want = dict(count=reference[i]["result_count"], sum=reference[i]["result_sum"],
+                                groups={g: [int(v[0]), str(v[1])] for g, v in reference[i].get("result_groups", {}).items()}) if reference else None
+                else:
+                    want = oracle[q["seq"]]
+                bad = want is not None and (q["result_count"] != want["count"] or not same_sum(q["result_sum"], want["sum"]))
+                groups = want["groups"] if want else {}
                 if q.get("result_groups") or groups:
                     for g, value in q["result_groups"].items():
                         bad = bad or g not in groups or int(value[0]) != groups[g][0] or not same_sum(str(value[1]), groups[g][1])
                     bad = bad or set(q["result_groups"]) != set(groups)
                 if q["coverage_size"] >= 0:
-                    bad = bad or q["coverage_size"] != len(want["coverage"]) or q["coverage_sha256"] != want["coverage_sha256"]
+                    if use_reference and not data_root:
+                        seen = cover_seen.setdefault(q["seq"], q["coverage_sha256"])
+                        bad = bad or seen != q["coverage_sha256"]
+                    else:
+                        bad = bad or q["coverage_size"] != len(want["coverage"])
+                        if data_root is None:
+                            bad = bad or q["coverage_sha256"] != want["coverage_sha256"]
                 elif label.split("@")[0] in ("PCC", "PCC_INLINE", "EXACT_FILE"):
                     # no coverage is fine only for an exact hit, or a hit on an empty entry that read nothing
                     bad = bad or not (q["hit_type"] == "EXACT" or (q["hit_type"] == "CONTAINED" and q["files_planned"] == 0))

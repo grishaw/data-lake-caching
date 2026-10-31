@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes every run plan. Each cell says what it checks.
 
-Listed by priority: repeat 0 of every cell runs first.
+Same cells and same traces locally and in the cloud, listed by priority: repeat 0 of every cell runs first.
 """
 import json
 import os
@@ -65,6 +65,12 @@ def table3_cells(data, traces, file_counts):
                  answers="Grisha's Table 3 grid") for n in file_counts]
 
 
+def emr_conf(core_nodes):
+    # fixed executors, so no method gains or loses workers between hits
+    return {"spark.sql.shuffle.partitions": "64", "spark.dynamicAllocation.enabled": "false",
+            "spark.executor.instances": str(core_nodes * 2), "spark.executor.cores": "4", "spark.executor.memory": "9g"}
+
+
 LOCAL_DATA = "/work/eval/data/sf1"
 LOCAL_TRACES = "/work/eval/traces"
 base = dict(seed=20261030, repeats=3, methods=METHODS)
@@ -75,9 +81,26 @@ def local_repeats(items):
     return [{k: v for k, v in c.items() if k != "repeats" or "budget" in c["name"] or "threshold" in c["name"]} for c in items]
 
 
+def pick(items, names):
+    return [dict(c) for c in items if c["name"] in names]
+
+
+emr = dict(master="yarn", driver_memory="8g", jar="pcc-eval.jar", sync_to="AUTO")
 plans = {
     "local": dict(base, timeout_s=1800, cells=local_repeats(cells(LOCAL_DATA, 100, LOCAL_TRACES, False))),
     "local_heldout": dict(base, timeout_s=1800, cells=[c for c in cells(LOCAL_DATA, 100, LOCAL_TRACES, True) if c["name"].startswith("heldout")]),
+    "sim": dict(base, repeats=1, timeout_s=900, master="local-cluster[3,2,2500]", driver_memory="3g", jar="pcc-eval.jar", sync_to="AUTO",
+                spark_conf={"spark.ui.enabled": "false", "spark.sql.shuffle.partitions": "12"},
+                cells=pick(cells("s3://BUCKET/data", 100, "traces", False), ("paper_generator_seed1", "zipf_q1_sorted", "zipf_skewdata", "budget50_volume_skewqty"))),
+    # the A/A cell gets two repeats, enough to set the noise floor for reading the full run
+    "pilot": dict(base, repeats=1, timeout_s=1200, spark_conf=emr_conf(2), **emr,
+                  cells=[dict(c, repeats=2) if c["name"] == "zipf_contained_sorted" else dict(c, repeats=1)
+                         for c in table3_cells("s3://BUCKET/data", "traces", (1000,)) + pick(cells("s3://BUCKET/data", 1000, "traces", False),
+                                                                                             ("zipf_contained_sorted", "zipf_q1_sorted", "budget50_volume_sorted"))]),
+    # Table 3 once, under a $50 cap. Naive runs only at 10,000 files, where the paper has it level with no cache. Other cells stay local
+    "full": dict(base, repeats=1, timeout_s=3600, spark_conf=emr_conf(9), **emr,
+                 cells=[c if c["name"] == "table3_10000" else dict(c, methods=["NO_CACHE", "PCC"])
+                        for c in table3_cells("s3://BUCKET/data", "traces", (10000, 20000, 50000))]),
     "local_table3": dict(base, timeout_s=1800, cells=table3_cells(LOCAL_DATA, LOCAL_TRACES, (100,))),
     "local_aa_skew": dict(base, timeout_s=1800, cells=[dict(name="aa_skewdata", layout=f"{LOCAL_DATA}/skewqty_100", trace=f"{LOCAL_TRACES}/smoke_share_repeat0.jsonl",
                                                             methods=["NO_CACHE", "NO_CACHE@2"], answers="noise floor of the skewed mixes")]),

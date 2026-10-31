@@ -58,8 +58,12 @@ public final class PrepareData {
         run(work.toFile(), env, args.toArray(new String[0]));
         Path produced = work.resolve(chunks > 1 ? "lineitem.tbl." + i : "lineitem.tbl");
         String target = stage + "/lineitem/" + String.format("part-%05d.tbl", i);
-        Files.createDirectories(Paths.get(target).getParent());
-        Files.copy(produced, Paths.get(target), StandardCopyOption.REPLACE_EXISTING);
+        if (stage.startsWith("s3://")) {
+            run(work.toFile(), new java.util.HashMap<>(), "aws", "s3", "cp", "--only-show-errors", produced.toString(), target);
+        } else {
+            Files.createDirectories(Paths.get(target).getParent());
+            Files.copy(produced, Paths.get(target), StandardCopyOption.REPLACE_EXISTING);
+        }
         try (java.util.stream.Stream<Path> s = Files.walk(work)) {
             s.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
         }

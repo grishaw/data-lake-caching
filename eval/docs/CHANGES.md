@@ -40,6 +40,8 @@ Timed phases exclude harness work between queries: metric draining, plan capture
 
 Measurement choices: `files_planned` is the files given to Spark, not files opened. On a miss it is every file, and Spark's Parquet statistics
 may skip reading most of them, so read `scan_mb` and `records_read_m` for I/O. Local runs use 12 shuffle partitions and `local[6]`.
+Cloud controlled runs use fixed executors with dynamic allocation off and 64 shuffle partitions; Stage A stays at EMR defaults, as we assume the paper did.
+Cloud runs use client deploy mode, where the README used cluster mode, so logs can be saved.
 
 ## Stage C additions
 

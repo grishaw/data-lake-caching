@@ -6,7 +6,7 @@ A run that cannot start is skipped and recorded, so one failure cannot end the j
 Repeat 0 of every cell finishes before repeat 1 of any cell, so a time limit loses repeats and not whole cells.
 All runs in one results directory must come from one commit, jar and plan, or the script refuses to start.
 Method order is an independent seeded random permutation per repeat. Saved in schedule.jsonl with real sequence and time.
-Plan keys: seed, repeats, methods, timeout_s, cells; optional master, driver_memory, spark_conf, jar.
+Plan keys: seed, repeats, methods, timeout_s, cells; optional master, driver_memory, spark_conf, jar, sync_to.
 Cell keys: name, layout, trace, answers; optional repeats, methods, extra, fraction_of, baseline_of.
 A method named NAME@2 runs NAME as a second independent copy, which is the A/A control.
 fraction_of with extra capacity-fraction sets the byte budget from that cell's unlimited PCC_INLINE cache.
@@ -32,19 +32,25 @@ def sha256_file(path):
 
 
 plan_path = sys.argv[1]
-plan = json.load(open(plan_path))
+# BUCKET and AUTO let one saved plan name the bucket Terraform created
+plan = json.loads(open(plan_path).read().replace("BUCKET", os.environ.get("BUCKET", "BUCKET")))
+if plan.get("sync_to") == "AUTO":
+    plan["sync_to"] = os.environ["OUT_URI"] + "/stage_bc"
 results = pathlib.Path(sys.argv[2])
 results.mkdir(parents=True, exist_ok=True)
 lock = open("/tmp/pcc-matrix.lock", "w")
 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # one benchmark configuration at a time
 
 jar = plan.get("jar", "/work/eval/target/pcc-eval.jar")
-git_sha = subprocess.run(["git", "-c", "safe.directory=*", "-C", "/work", "rev-parse", "HEAD"],
-                         stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
-dirty = subprocess.run(["git", "-c", "safe.directory=*", "-C", "/work", "status", "--porcelain", "--", "eval/src", "eval/scripts", "eval/pom.xml", "eval/docker", "src"],
-                       stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
-if dirty:
-    sys.exit("Refusing to run with uncommitted changes:\n" + dirty)
+if os.path.exists("GIT_SHA"):
+    git_sha = open("GIT_SHA").read().strip()  # the bundle's commit, on a cluster
+else:
+    git_sha = subprocess.run(["git", "-c", "safe.directory=*", "-C", "/work", "rev-parse", "HEAD"],
+                             stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
+    dirty = subprocess.run(["git", "-c", "safe.directory=*", "-C", "/work", "status", "--porcelain", "--", "eval/src", "eval/scripts", "eval/pom.xml", "eval/docker", "src"],
+                           stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
+    if dirty:
+        sys.exit("Refusing to run with uncommitted changes:\n" + dirty)
 identity = dict(git_sha=git_sha, jar_sha256=sha256_file(jar), plan_sha256=sha256_file(plan_path))
 identity_path = results / "identity.json"
 if identity_path.exists():
@@ -70,6 +76,12 @@ def budget_from(cell, extra):
         rows = open(source / "queries.jsonl").read().strip().split("\n")
         extra["capacity-bytes"] = max(1, int(json.loads(rows[-1])["cache_bytes"] * fraction))
     return extra
+
+
+def sync():
+    # results leave the cluster after every run, so a lost node loses at most the run in flight
+    if plan.get("sync_to"):
+        subprocess.run(["aws", "s3", "sync", "--only-show-errors", str(results), plan["sync_to"]], check=False)
 
 
 for rep in range(max(cell.get("repeats", plan["repeats"]) for cell in plan["cells"])):
@@ -115,3 +127,4 @@ for rep in range(max(cell.get("repeats", plan["repeats"]) for cell in plan["cell
             schedule.write(json.dumps(record) + "\n")
             schedule.flush()
             print(json.dumps(record), flush=True)
+            sync()
