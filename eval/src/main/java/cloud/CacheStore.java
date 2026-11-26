@@ -2,7 +2,7 @@ package cloud;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.Iterator;
+import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
 
@@ -111,23 +111,34 @@ final class CacheStore {
             cMin = Math.min(cMin, c);
             cMax = Math.max(cMax, c);
         }
-        Benchmark.ConditionValues victim = null;
+        int victim = -1, i = 0;
         double lowest = Double.POSITIVE_INFINITY;
         for (Benchmark.ConditionValues e : entries) {
             double g = score(w1, w2, volume(e), vMin, vMax, e.files.size(), cMin, cMax);
             // ties go to the oldest entry
             if (g < lowest) {
                 lowest = g;
-                victim = e;
+                victim = i;
             }
+            i++;
         }
-        for (Iterator<Benchmark.ConditionValues> it = entries.iterator(); it.hasNext(); ) {
-            if (it.next() == victim) {
-                it.remove();
-                usedBytes -= entryBytes(victim);
-                return;
-            }
+        usedBytes -= entryBytes(entries.remove(victim));
+    }
+
+    /** Self-check, run by build.sh: with room for two of three entries, each policy must drop the entry Eq. 5 names. */
+    public static void main(String[] args) {
+        for (int coverage = 0; coverage < 2; coverage++) {
+            Benchmark.ConditionValues wide = new Benchmark.ConditionValues("1998-01-01", "1998-01-31", 0, 0.1, 1, 50, Arrays.asList("a", "b", "c"));
+            Benchmark.ConditionValues narrow = new Benchmark.ConditionValues("1998-01-01", "1998-01-02", 0, 0.01, 1, 2, Arrays.asList("a"));
+            Benchmark.ConditionValues middle = new Benchmark.ConditionValues("1998-01-01", "1998-01-11", 0, 0.05, 1, 10, Arrays.asList("a", "b"));
+            CacheStore store = new CacheStore(entryBytes(wide) + entryBytes(middle), 1 - coverage, coverage);
+            store.put(wide);
+            store.put(narrow);
+            store.put(middle);
+            // volume drops the narrowest predicate, coverage drops the longest file list
+            Benchmark.ConditionValues dropped = coverage == 0 ? narrow : wide;
+            if (store.entries.size() != 2 || store.holds(dropped)) throw new AssertionError("wrong eviction, coverage weight " + coverage);
         }
-        throw new IllegalStateException("eviction victim not found");
+        System.out.println("eviction check passed");
     }
 }

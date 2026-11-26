@@ -9,4 +9,5 @@ mkdir -p /work-original-build && cp target/caching-1.0-SNAPSHOT.jar /work-origin
 sha256sum /work-original-build/caching-1.0-SNAPSHOT.jar
 cd /work/eval
 mvn -q -B -DskipTests package
+java -cp "target/pcc-eval.jar:/opt/spark/jars/*" cloud.CacheStore
 sha256sum target/pcc-eval.jar
