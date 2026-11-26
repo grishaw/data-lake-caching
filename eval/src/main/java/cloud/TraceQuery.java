@@ -19,11 +19,6 @@ final class TraceQuery {
     final String template;
 
     TraceQuery(int seq, String klass, String shipFrom, String shipTo,
-               double discountFrom, double discountTo, int quantityFrom, int quantityTo) {
-        this(seq, klass, shipFrom, shipTo, discountFrom, discountTo, quantityFrom, quantityTo, "q6");
-    }
-
-    TraceQuery(int seq, String klass, String shipFrom, String shipTo,
                double discountFrom, double discountTo, int quantityFrom, int quantityTo, String template) {
         this.seq = seq;
         this.klass = klass;

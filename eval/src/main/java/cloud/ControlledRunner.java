@@ -325,13 +325,8 @@ public final class ControlledRunner {
             row.put("latency_ns", (lookupDone - start) + readNs + execNs);
             row.put("scan_bytes_read", scan.bytesRead);
             row.put("scan_records_read", scan.recordsRead);
-            row.put("scan_tasks", scan.tasks);
-            row.put("scan_executor_ms", scan.executorRunMs);
-            row.put("scan_executor_cpu_ms", scan.executorCpuNs / 1_000_000);
-            row.put("scan_gc_ms", scan.gcMs);
             row.put("coverage_bytes_read", coverage.bytesRead);
             row.put("coverage_records_read", coverage.recordsRead);
-            row.put("coverage_executor_ms", coverage.executorRunMs);
             row.put("cache_entries", store.entries.size());
             row.put("cache_bytes", store.usedBytes());
             row.put("cache_heap_bytes", SizeEstimator.estimate(store.entries));
@@ -364,10 +359,8 @@ public final class ControlledRunner {
 
     /** Same unmeasured work for every method: every plan shape any method uses, on one fixed predicate that touches no cache. */
     private static void warmUp(SparkSession spark, Config c, List<TraceQuery> trace, Map<String, Object> runInfo) {
-        TraceQuery warm = new TraceQuery(-1, "warmup", "1995-06-01", "1995-06-30", 0.02, 0.04, 1, 10);
-        TraceQuery first = trace.isEmpty() ? warm : trace.get(0);
-        TraceQuery shaped = new TraceQuery(-1, "warmup", warm.shipFrom, warm.shipTo, warm.discountFrom, warm.discountTo,
-                warm.quantityFrom, warm.quantityTo, first.template);
+        TraceQuery shaped = new TraceQuery(-1, "warmup", "1995-06-01", "1995-06-30", 0.02, 0.04, 1, 10,
+                trace.isEmpty() ? "q6" : trace.get(0).template);
         List<Long> warmupMs = new ArrayList<>();
         long t = System.nanoTime();
         Dataset<Row> filtered = spark.read().parquet(c.data).where(queryCondition(shaped));

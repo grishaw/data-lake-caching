@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class PhaseMetrics extends SparkListener {
 
     static final class Totals {
-        long bytesRead, recordsRead, tasks, executorRunMs, executorCpuNs, gcMs;
+        long bytesRead, recordsRead;
     }
 
     private final Map<Integer, String> stageGroup = new ConcurrentHashMap<>();
@@ -33,10 +33,6 @@ final class PhaseMetrics extends SparkListener {
         Totals t = byGroup.computeIfAbsent(group, k -> new Totals());
         t.bytesRead += event.taskMetrics().inputMetrics().bytesRead();
         t.recordsRead += event.taskMetrics().inputMetrics().recordsRead();
-        t.executorRunMs += event.taskMetrics().executorRunTime();
-        t.executorCpuNs += event.taskMetrics().executorCpuTime();
-        t.gcMs += event.taskMetrics().jvmGCTime();
-        t.tasks += 1;
     }
 
     synchronized Totals take(String group) {
