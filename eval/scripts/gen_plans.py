@@ -60,7 +60,7 @@ def extra_cells(data, files, traces):
 
 def table3_cells(data, traces, file_counts):
     # one 100-query run per file count: its first 10 and 50 queries give Table 3's other rows, so 3 runs cover 9 cells
-    return [dict(name=f"table3_{n}", layout=f"{data}/random_{n}", trace=f"{traces}/paper_table3.jsonl", methods=["NO_CACHE", "NAIVE_CACHE", "PCC"],
+    return [dict(name=f"table3_{n}", layout=f"{data}/random_{n}", trace=f"{traces}/paper_table3.jsonl", methods=["NO_CACHE", "NAIVE_CACHE", "PCC", "PCC_INLINE"],
                  answers="Grisha's Table 3 grid") for n in file_counts]
 
 
@@ -98,7 +98,7 @@ plans = {
                                                                                              ("zipf_contained_sorted", "zipf_q1_sorted", "budget50_volume_sorted"))]),
     # the grid agreed with Grisha: Table 3 at all three file counts, with the one-scan variant, three repeats at 10,000 files
     "full": dict(base, repeats=1, timeout_s=3600, spark_conf=emr_conf(9), **emr,
-                 cells=[dict(c, methods=c["methods"] + ["PCC_INLINE"], repeats=3 if c["name"] == "table3_10000" else 1)
+                 cells=[dict(c, repeats=3 if c["name"] == "table3_10000" else 1)
                         for c in table3_cells("s3://BUCKET/data", "traces", (10000, 20000, 50000))]),
     "local_table3": dict(base, timeout_s=1800, cells=table3_cells(LOCAL_DATA, LOCAL_TRACES, (100,))),
     # same data in 1,000 and 10,000 files, so the file-count trend of Fig. 7 can be read locally
