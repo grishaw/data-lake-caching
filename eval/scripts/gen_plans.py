@@ -7,7 +7,6 @@ import json
 import os
 
 METHODS = ["NO_CACHE", "NAIVE_CACHE", "EXACT_FILE", "PCC", "PCC_INLINE"]
-SHARE = ["NO_CACHE", "EXACT_FILE", "PCC_INLINE"]
 POLICIES = [("volume", 1, 0), ("coverage", 0, 1)]
 AA = METHODS + ["NO_CACHE@2"]
 
@@ -20,9 +19,9 @@ def cells(data, files, traces, heldout):
         dict(name="paper_generator_seed1", layout=layout("random"), trace=trace("smoke_paper_dec1998"), methods=AA, answers="ranges, hit ratios"),
         dict(name="official_q6_sorted", layout=layout("sorted"), trace=trace("smoke_official_q6"), answers="realistic parameters, Spark pruning on"),
         dict(name="zipf_contained_sorted", layout=layout("sorted"), trace=trace("smoke_zipf_contained"), methods=AA, answers="Zipfian popularity, no repeats, so only containment can hit"),
-        dict(name="share_repeat0_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat0"), methods=SHARE, answers="gain beyond repeats: no exact repeats"),
-        dict(name="share_repeat30_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat30"), methods=SHARE, repeats=1, answers="gain beyond repeats: half and half"),
-        dict(name="share_repeat60_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat60"), methods=SHARE, repeats=1, answers="gain beyond repeats: repeats only"),
+        dict(name="share_repeat0_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat0"), answers="gain beyond repeats: no exact repeats"),
+        dict(name="share_repeat30_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat30"), repeats=1, answers="gain beyond repeats: half and half"),
+        dict(name="share_repeat60_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat60"), repeats=1, answers="gain beyond repeats: repeats only"),
         dict(name="paper_generator_seed2", layout=layout("random"), trace=trace("smoke_paper_dec1998_s2"), repeats=1, answers="several seeds"),
         dict(name="paper_generator_seed3", layout=layout("random"), trace=trace("smoke_paper_dec1998_s3"), repeats=1, answers="several seeds"),
         dict(name="paper_rounded_random", layout=layout("random"), trace=trace("smoke_paper_rounded"), repeats=1, answers="fair exact matching: bounds clipped to the data"),
@@ -97,11 +96,13 @@ plans = {
                   cells=[dict(c, repeats=2) if c["name"] == "zipf_contained_sorted" else dict(c, repeats=1)
                          for c in table3_cells("s3://BUCKET/data", "traces", (1000,)) + pick(cells("s3://BUCKET/data", 1000, "traces", False),
                                                                                              ("zipf_contained_sorted", "zipf_q1_sorted", "budget50_volume_sorted"))]),
-    # Table 3 once, under a $50 cap. Naive runs only at 10,000 files, where the paper has it level with no cache. Other cells stay local
+    # the grid agreed with Grisha: Table 3 at all three file counts, with the one-scan variant, three repeats at 10,000 files
     "full": dict(base, repeats=1, timeout_s=3600, spark_conf=emr_conf(9), **emr,
-                 cells=[c if c["name"] == "table3_10000" else dict(c, methods=["NO_CACHE", "PCC"])
+                 cells=[dict(c, methods=c["methods"] + ["PCC_INLINE"], repeats=3 if c["name"] == "table3_10000" else 1)
                         for c in table3_cells("s3://BUCKET/data", "traces", (10000, 20000, 50000))]),
     "local_table3": dict(base, timeout_s=1800, cells=table3_cells(LOCAL_DATA, LOCAL_TRACES, (100,))),
+    # same data in 1,000 and 10,000 files, so the file-count trend of Fig. 7 can be read locally
+    "local_sf10": dict(base, timeout_s=3600, cells=table3_cells("/work/eval/data/sf10", LOCAL_TRACES, (1000, 10000))),
     "local_aa_skew": dict(base, timeout_s=1800, cells=[dict(name="aa_skewdata", layout=f"{LOCAL_DATA}/skewqty_100", trace=f"{LOCAL_TRACES}/smoke_share_repeat0.jsonl",
                                                             methods=["NO_CACHE", "NO_CACHE@2"], answers="noise floor of the skewed mixes")]),
     # a separate batch, so the existing local results keep their commit; the two source cells set the budgets

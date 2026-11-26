@@ -17,20 +17,20 @@ S3 storage $0.023 per GB-month, GET and HEAD $0.40 per million, PUT and LIST $5.
 | S3 requests | Up to 1.1 million file opens x 3 requests | $1.32 |
 | Total | | about $4.25 at the expected 2.3 hours, about $7.80 at the 3-hour limit and the local 9 requests per file |
 
-It proves the path on real EMR, sets the noise floor with a three-repeat A/A cell, and measures S3 requests per file.
+It proves the path on real EMR, sets the noise floor with a two-repeat A/A cell, and measures S3 requests per file.
 
-## Full: under $50 with the pilot
+## Full: about $70 to $145 with the pilot
 
-One pass of Grisha's Table 3 grid at 100 queries. Its first 10 and 50 queries give the other rows. PCC and no cache run at all three file counts, and naive only at 10,000 files, where the paper has it level with no cache. Other cells stay local.
+The grid agreed with Grisha, at 100 queries. Its first 10 and 50 queries give the other rows. No cache, naive, PCC and one-scan PCC run at all three file counts: three times at 10,000 files, once at 20,000 and 50,000. Other cells stay local.
 
 | Item | Basis | Cost |
 |---|---|---|
-| Compute | 10 nodes x $0.405 x about 3.5 h, limit 5 h | about $14, at most $20 |
-| Disk and addresses | 1,280 GB, 10 addresses, 3.5 h | about $1 |
-| S3 requests | About 12 million file opens x 3 requests | about $15 |
-| Total | | about $30, or $34 with the pilot |
+| Compute | 10 nodes x $0.405 x about 6.5 h, limit 8 h | about $26, at most $32 |
+| Disk and addresses | 1,280 GB, 10 addresses, 6.5 h | about $1.50 |
+| S3 requests | About 32 million file opens x 3 requests | about $38 |
+| Total | | about $66, or $70 with the pilot |
 
-These are estimates. Query time is 1.5 hours from the paper's Table 3, and data generation is a guess of about 1.5 hours. The local S3 client made about 9 requests per file, which would put S3 near $44 and the total near $60.
+These are estimates. Query time is about 4.5 hours from the paper's Table 3 and the local cost of the second scan, and data generation is a guess of about 1.5 hours. The local S3 client made about 9 requests per file, which would put S3 near $115 and the total near $145.
 
 So read the pilot's requests per file first. Above about 5, run 50,000 files at 50 queries, which gives up that one 100-query cell. S3 requests depend on the plan, not the clock, so `max_hours` alone does not cap them.
 
