@@ -6,8 +6,10 @@ Same cells and same traces locally and in the cloud, listed by priority: repeat 
 import json
 import os
 
-METHODS = ["NO_CACHE", "NAIVE_CACHE", "EXACT_FILE", "PCC", "PCC_INLINE"]
-POLICIES = [("volume", 1, 0), ("coverage", 0, 1)]
+# the original two-scan PCC stays in the runner for reproduction, and no plan runs it
+METHODS = ["NO_CACHE", "NAIVE_CACHE", "EXACT_FILE", "PCC_INLINE"]
+# both weights 0 is LRU, the usual recency baseline
+POLICIES = [("volume", 1, 0), ("coverage", 0, 1), ("lru", 0, 0)]
 AA = METHODS + ["NO_CACHE@2"]
 
 
@@ -60,7 +62,7 @@ def extra_cells(data, files, traces):
 
 def table3_cells(data, traces, file_counts):
     # one 100-query run per file count: its first 10 and 50 queries give Table 3's other rows, so 3 runs cover 9 cells
-    return [dict(name=f"table3_{n}", layout=f"{data}/random_{n}", trace=f"{traces}/paper_table3.jsonl", methods=["NO_CACHE", "NAIVE_CACHE", "PCC", "PCC_INLINE"],
+    return [dict(name=f"table3_{n}", layout=f"{data}/random_{n}", trace=f"{traces}/paper_table3.jsonl", methods=["NO_CACHE", "NAIVE_CACHE", "PCC_INLINE"],
                  answers="Grisha's Table 3 grid") for n in file_counts]
 
 
@@ -96,7 +98,7 @@ plans = {
                   cells=[dict(c, repeats=2) if c["name"] == "zipf_contained_sorted" else dict(c, repeats=1)
                          for c in table3_cells("s3://BUCKET/data", "traces", (1000,)) + pick(cells("s3://BUCKET/data", 1000, "traces", False),
                                                                                              ("zipf_contained_sorted", "zipf_q1_sorted", "budget50_volume_sorted"))]),
-    # the grid agreed with Grisha: Table 3 at all three file counts, with the one-scan variant, three repeats at 10,000 files
+    # the grid agreed with Grisha: Table 3 at all three file counts, three repeats at 10,000 files
     "full": dict(base, repeats=1, timeout_s=3600, spark_conf=emr_conf(9), **emr,
                  cells=[dict(c, repeats=3 if c["name"] == "table3_10000" else 1)
                         for c in table3_cells("s3://BUCKET/data", "traces", (10000, 20000, 50000))]),

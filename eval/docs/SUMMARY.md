@@ -30,4 +30,4 @@ Not tested: real EMR, EMRFS, YARN, IAM on the real account, and real S3 latency 
 
 ## Next step
 
-Follow `AWS_RUNBOOK.md`: pilot first, about $4.25 to $7.80, then the full run, about $66 at 3 S3 requests per file, for $70 in all.
+Follow `AWS_RUNBOOK.md`: pilot first, about $4.25 to $7.80, then the full run, about $52 at 3 S3 requests per file, for $56 in all.

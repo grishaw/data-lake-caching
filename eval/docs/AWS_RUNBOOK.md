@@ -19,18 +19,18 @@ S3 storage $0.023 per GB-month, GET and HEAD $0.40 per million, PUT and LIST $5.
 
 It proves the path on real EMR, sets the noise floor with a two-repeat A/A cell, and measures S3 requests per file.
 
-## Full: about $70 to $145 with the pilot
+## Full: about $55 to $120 with the pilot
 
-The grid agreed with Grisha, at 100 queries. Its first 10 and 50 queries give the other rows. No cache, naive, PCC and one-scan PCC run at all three file counts: three times at 10,000 files, once at 20,000 and 50,000. Other cells stay local.
+The grid agreed with Grisha, at 100 queries. Its first 10 and 50 queries give the other rows. No cache, naive and one-scan PCC run at all three file counts: three times at 10,000 files, once at 20,000 and 50,000. Other cells stay local.
 
 | Item | Basis | Cost |
 |---|---|---|
-| Compute | 10 nodes x $0.405 x about 6.5 h, limit 8 h | about $26, at most $32 |
-| Disk and addresses | 1,280 GB, 10 addresses, 6.5 h | about $1.50 |
-| S3 requests | About 32 million file opens x 3 requests | about $38 |
-| Total | | about $66, or $70 with the pilot |
+| Compute | 10 nodes x $0.405 x about 5.2 h, limit 8 h | about $21, at most $32 |
+| Disk and addresses | 1,280 GB, 10 addresses, 5.2 h | about $1 |
+| S3 requests | About 25 million file opens x 3 requests | about $30 |
+| Total | | about $52, or $56 with the pilot |
 
-These are estimates. Query time is about 4.5 hours from the paper's Table 3 and the local cost of the second scan, and data generation is a guess of about 1.5 hours. The local S3 client made about 9 requests per file, which would put S3 near $115 and the total near $145.
+These are estimates. Query time is about 3.3 hours from the paper's Table 3, and data generation is a guess of about 1.5 hours. The local S3 client made about 9 requests per file, which would put S3 near $90 and the total near $120.
 
 So read the pilot's requests per file first. Above about 5, run 50,000 files at 50 queries, which gives up that one 100-query cell. S3 requests depend on the plan, not the clock, so `max_hours` alone does not cap them.
 

@@ -44,7 +44,17 @@ final class CacheStore {
 
     /** Original containment rule: smallest coverage among entries that contain the query. */
     List<String> lookupContained(Benchmark.ConditionValues query) {
-        return Benchmark.getFilesFromCache(entries, query);
+        List<String> files = Benchmark.getFilesFromCache(entries, query);
+        // with both weights 0 every score ties and the oldest entry goes, so moving the used entry to the end makes eviction LRU
+        if (files != null && w1 == 0 && w2 == 0) {
+            int used = 0;
+            for (Benchmark.ConditionValues e : entries) {
+                if (e.files == files) break;
+                used++;
+            }
+            entries.add(entries.remove(used));
+        }
+        return files;
     }
 
     /** Exact-predicate rule, using the original equals. */
@@ -138,6 +148,15 @@ final class CacheStore {
             // volume drops the narrowest predicate, coverage drops the longest file list
             Benchmark.ConditionValues dropped = coverage == 0 ? narrow : wide;
             if (store.entries.size() != 2 || store.holds(dropped)) throw new AssertionError("wrong eviction, coverage weight " + coverage);
+            if (coverage == 1) {
+                // LRU: the older entry was just used, so the unused one goes
+                CacheStore lru = new CacheStore(entryBytes(wide) + entryBytes(middle), 0, 0);
+                lru.put(wide);
+                lru.put(narrow);
+                lru.lookupContained(new Benchmark.ConditionValues("1998-01-10", "1998-01-20", 0, 0.05, 1, 10, null));
+                lru.put(middle);
+                if (!lru.holds(wide) || lru.holds(narrow)) throw new AssertionError("wrong LRU eviction");
+            }
         }
         System.out.println("eviction check passed");
     }

@@ -156,6 +156,13 @@ for cell in plan["cells"]:
     if "PCC" in runs and "PCC_INLINE" in runs and [q["hit_type"] for q in runs["PCC"][0]["queries"]] != [q["hit_type"] for q in runs["PCC_INLINE"][0]["queries"]]:
         problems["hit_disagreement"].append(dict(cell=cell["name"], method="PCC against PCC_INLINE"))
 
+    # offline optimal: the files that really hold matching rows, the fewest any file-level cache could read
+    if oracle:
+        tight = [len(o["coverage"]) for o in oracle.values()]
+    else:
+        tight = list({q["seq"]: q["coverage_size"] for reps in runs.values() for r in reps for q in r["queries"] if q["coverage_size"] >= 0}.values())
+    optimal_files = round(st.mean(tight), 1) if len(tight) == trace_len else None
+
     base = runs.get("NO_CACHE") or []
     base_cell = cell["name"]
     if not base and cell.get("baseline_of"):
@@ -190,7 +197,7 @@ for cell in plan["cells"]:
             scan_mb=round(sum(q["scan_bytes_read"] for q in qs) / 1e6, 1),
             coverage_mb=round(sum(q["coverage_bytes_read"] for q in qs) / 1e6, 1),
             records_read_m=round(sum(q["scan_records_read"] + q["coverage_records_read"] for q in qs) / 1e6, 2),
-            mean_files_planned=round(st.mean(q["files_planned"] for q in qs), 1),
+            mean_files_planned=round(st.mean(q["files_planned"] for q in qs), 1), optimal_files=optimal_files,
             cache_entries=qs[-1]["cache_entries"], cache_kb=round(qs[-1]["cache_bytes"] / 1024, 1),
             cache_peak_kb=round(max(q["cache_bytes"] for q in qs) / 1024, 1),
             cache_heap_kb=round(qs[-1]["cache_heap_bytes"] / 1024, 1), cache_heap_peak_kb=round(max(q["cache_heap_bytes"] for q in qs) / 1024, 1),
@@ -203,12 +210,13 @@ for cell in plan["cells"]:
             r = ratio_interval(runs[a], runs[b], 7)
             summary["pairs"].append(dict(cell=cell["name"], first=a, second=b, ratio=r[0], ci95=r[1:], reading=describe(r[1], r[2])))
 
-# coverage and volume budgets live in separate cells, so their direct comparison is paired here
+# each eviction policy has its own budget cells, so their direct comparisons are paired here
 for cell in plan["cells"]:
-    twin = cell["name"].replace("_coverage_", "_volume_")
-    if twin != cell["name"] and "PCC_INLINE" in loaded[cell["name"]] and "PCC_INLINE" in loaded.get(twin, {}):
-        r = ratio_interval(loaded[cell["name"]]["PCC_INLINE"], loaded[twin]["PCC_INLINE"], 7)
-        summary["pairs"].append(dict(cell=cell["name"], first="coverage", second="volume", ratio=r[0], ci95=r[1:], reading=describe(r[1], r[2])))
+    for first, second in (("coverage", "volume"), ("lru", "volume"), ("lru", "coverage")):
+        twin = cell["name"].replace(f"_{first}_", f"_{second}_")
+        if twin != cell["name"] and "PCC_INLINE" in loaded[cell["name"]] and "PCC_INLINE" in loaded.get(twin, {}):
+            r = ratio_interval(loaded[cell["name"]]["PCC_INLINE"], loaded[twin]["PCC_INLINE"], 7)
+            summary["pairs"].append(dict(cell=cell["name"], first=first, second=second, ratio=r[0], ci95=r[1:], reading=describe(r[1], r[2])))
 
 # one 100-query run gives Table 3's 10, 50 and 100 query rows; paper_timer leaves out the coverage scan, as Table 3 does
 for cell in plan["cells"]:
@@ -231,7 +239,7 @@ summary["problem_details"] = {k: v[:20] for k, v in problems.items() if v}
 json.dump(summary, open(results / "summary.json", "w"), indent=1)
 
 columns = ["cell", "method", "repeats", "workload_s_mean", "workload_s_sd", "ratio_to_no_cache", "ratio_ci95", "timing", "empty_queries", "ratio_rows_only", "exact_hits", "contained_hits",
-           "misses", "coverage_s_mean", "scan_mb", "coverage_mb", "records_read_m", "cache_entries", "cache_peak_kb", "cache_heap_peak_kb", "evictions"]
+           "misses", "hit_ratio", "mean_files_planned", "optimal_files", "coverage_s_mean", "scan_mb", "coverage_mb", "records_read_m", "cache_entries", "cache_peak_kb", "cache_heap_peak_kb", "evictions"]
 with open(results / "summary.md", "w") as f:
     f.write("| " + " | ".join(columns) + " |\n|" + "---|" * len(columns) + "\n")
     for c in summary["cells"]:

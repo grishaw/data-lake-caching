@@ -34,6 +34,7 @@ original classes unmodified.
 
 Eviction details the paper does not fix: a new entry takes part in scoring and may evict itself, min and max are recomputed over the cache at
 each eviction instead of being kept in a heap, a byte budget can evict several entries per insert, and ties go to the oldest entry.
+With both weights 0 every score ties, and a used entry moves to the end, so eviction is LRU. That is our recency baseline, not a policy from the paper.
 
 An entry's size is 36 predicate bytes plus 4 bytes and the path length per file. When volume or coverage has no spread across the cache, that term scores 0.
 Timed phases exclude harness work between queries: metric draining, plan capture and the cache heap estimate.
@@ -44,6 +45,9 @@ Cloud controlled runs use fixed executors with dynamic allocation off and 64 shu
 Cloud runs use client deploy mode, where the README used cluster mode, so logs can be saved.
 
 ## Stage C additions
+
+The plans run `PCC_INLINE` as the method. The two-scan `PCC` stays in the runner so the original behaviour can be reproduced, and no plan runs it.
+Each summary also reports `optimal_files`: the files that really hold matching rows, which is the fewest any file-level cache could read.
 
 - `EXACT_FILE` stores qualifying files for an exact predicate, with no admission threshold, and learns them in the same scan on a miss. An exact hit is a plain scan of the stored files.
 - `PCC_INLINE` is the same cache, lookup and threshold as `PCC`, but one `groupBy(input_file_name())` scan returns the answer and the coverage together.
