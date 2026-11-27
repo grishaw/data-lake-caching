@@ -34,7 +34,7 @@ scan() {
 }
 scan && { echo "No leftovers found."; exit 0; }
 if [ -n "${NO_RETRY:-}" ]; then echo "LEFTOVERS FOUND"; exit 1; fi
-# the tagging API lags behind real deletions
+# AWS listings lag behind real deletions
 echo "Checking again in 10 minutes, because AWS listings lag..."
 sleep 600
 scan && { echo "No leftovers found."; exit 0; }

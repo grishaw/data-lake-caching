@@ -10,7 +10,7 @@ terraform {
 
 provider "aws" {
   region = var.region
-  # credentials come from the environment: cloud.sh exports them, because this provider version cannot read `aws login` profiles
+  # credentials come from the profile that cloud.sh writes, because this provider version cannot read `aws login` profiles
   default_tags {
     tags = {
       Project    = "pcc-eval"

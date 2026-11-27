@@ -6,7 +6,7 @@ target/
 work/
 results/**/*
 !results/*/
-!results/*/summary.md
+# the summaries that docs/SUMMARY.md lists are added by hand with git add -f
 !results/stage_a_original/**
 results/stage_a_original/**/std*.log
 docker/*.tgz

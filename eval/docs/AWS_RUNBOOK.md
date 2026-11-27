@@ -1,44 +1,28 @@
 # Cloud run
 
-Nothing here has run on AWS. Every step was rehearsed locally except the real EMR cluster, EMRFS and YARN. Those are what the pilot is for.
+How the cloud runs were done, and how to repeat them. The results are in `SUMMARY.md`.
 
-## Prices
+## What the runs cost
 
-From AWS's price list for eu-north-1, the only region this account allows, fetched 31 Oct 2026: EC2 m6g.2xlarge $0.328 per hour, EMR $0.077 per node hour, gp3 $0.0836 per GB-month,
-S3 storage $0.023 per GB-month, GET and HEAD $0.40 per million, PUT and LIST $5.00 per million. Public IPv4 addresses are about $0.005 per hour each, from memory.
+Prices in eu-north-1, the only region this account allows: m6g.2xlarge with EMR $0.405 per node hour, S3 GET and HEAD $0.40 per million requests, PUT and LIST $5.00 per million.
+The costs below are computed from the cluster hours and the bucket's request counts, not read from the bill.
 
-## Pilot: about $4.25 to $7.80
+| Run | Nodes | Hours | S3 requests | Cost |
+|---|---|---|---|---|
+| Pilot | 3 | 0.9 | 2.4 million | about $2 |
+| Full run, first cluster (stopped after 7 of 24 runs) | 10 | 2.2 | 45.7 million | about $28 |
+| Full run, second cluster (the other 14 runs) | 10 | 2.1 | 45.4 million | about $27 |
 
-| Item | Basis | Cost |
-|---|---|---|
-| Compute | 3 nodes x $0.405 x at most 3 h | at most $3.65 |
-| Disk and addresses | 384 GB, 3 addresses, 3 h | $0.18 |
-| S3 storage | A few GB for a day | $0.01 |
-| S3 requests | Up to 1.1 million file opens x 3 requests | $1.32 |
-| Total | | about $4.25 at the expected 2.3 hours, about $7.80 at the 3-hour limit and the local 9 requests per file |
+S3 requests cost about twice as much as compute. Spark makes about 4 requests for each file it opens, and without a cache every query opens every file.
+So the cost of a plan depends on its queries and file counts more than on the clock, and `max_hours` alone does not cap it.
+Each cloud plan therefore has `max_file_opens`, and `cloud.sh` also stops the cluster when the bucket's request count passes `MAX_S3_REQUESTS`.
 
-It proves the path on real EMR, sets the noise floor with a two-repeat A/A cell, and measures S3 requests per file.
-
-## Full: about $55 to $120 with the pilot
-
-The grid agreed with Grisha, at 100 queries. Its first 10 and 50 queries give the other rows. No cache, naive and one-scan PCC run at all three file counts: three times at 10,000 files, once at 20,000 and 50,000. Other cells stay local.
-
-| Item | Basis | Cost |
-|---|---|---|
-| Compute | 10 nodes x $0.405 x about 5.2 h, limit 8 h | about $21, at most $32 |
-| Disk and addresses | 1,280 GB, 10 addresses, 5.2 h | about $1 |
-| S3 requests | About 25 million file opens x 3 requests | about $30 |
-| Total | | about $52, or $56 with the pilot |
-
-These are estimates. Query time is about 3.3 hours from the paper's Table 3, and data generation is a guess of about 1.5 hours. The local S3 client made about 9 requests per file, which would put S3 near $90 and the total near $120.
-
-So read the pilot's requests per file first. Above about 5, run 50,000 files at 50 queries, which gives up that one 100-query cell. S3 requests depend on the plan, not the clock, so `max_hours` alone does not cap them.
-
-Order inside the job: data, 10,000 files, 20,000, 50,000, then the unchanged original at 10,000 files and 10 queries.
+Order inside the job: data, the plan's first repeat of every cell, the unchanged original code, then the other repeats.
 
 ## Before the first run
 
 The account allows one region, eu-north-1, and its on-demand limit starts low. The pilot needs 24 vCPUs and the full run 80, so the limit must be raised first. `preflight.sh` stops the run until it is.
+If the account has a spend limit, raise it above the cost of the run first. When the limit is reached AWS stops the machines in the middle of the job.
 
 ## Steps
 

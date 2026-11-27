@@ -68,7 +68,7 @@ layouts are ours. dbgen comes from a community mirror; the SF1 Q6 answer matches
 Traces: 50 queries in controlled runs (20 and 30 for Q1), shorter than the paper's 100, to control cost. Stage A keeps 10, 50 and 100.
 Early cache budgets (8,000 and 32,000 bytes) never forced an eviction. Budgets are now fractions of the unlimited cache size, set from the data at run time.
 
-`results/` holds summaries, not the per-query rows. The runs were recorded before these commits were reorganized and the plan labels reworded, so the commit and plan hashes in them do not match this branch. The cells are unchanged.
+`results/` holds the summary of each batch, not the per-query rows. `SUMMARY.md` lists them.
 
 ## Not implemented
 
