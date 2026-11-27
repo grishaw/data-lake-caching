@@ -2,6 +2,7 @@
 # Run on your Mac, in a terminal, from eval/:
 #   ./scripts/cloud.sh pilot            up, wait, collect, destroy, prove nothing is left
 #   ./scripts/cloud.sh full
+#   ./scripts/cloud.sh resume resume    a second cluster on the bucket and data a stopped run left; profiles/resume.tfvars says what it runs
 #   ./scripts/cloud.sh finish pilot     resume waiting and collecting, after a lost login or a closed terminal
 #   ./scripts/cloud.sh destroy pilot    remove everything, after you have looked at a failed run
 # Needs PROFILE (your AWS profile) and EXPECTED_ACCOUNT (its account ID) in the environment.
@@ -9,13 +10,13 @@
 set -euo pipefail
 : "${PROFILE:?Set PROFILE to your AWS profile}" "${EXPECTED_ACCOUNT:?Set EXPECTED_ACCOUNT to the AWS account ID}"
 action=run
-case "$1" in finish|destroy) action=$1; shift ;; esac
+case "$1" in finish|destroy|resume) action=$1; shift ;; esac
 profile_name=$1
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here/infra"
 REGION=eu-north-1
 # 118 million requests cost $47. With six hours of ten nodes that keeps a full run under $75
-MAX_S3_REQUESTS=118000000
+MAX_S3_REQUESTS=${MAX_S3_REQUESTS:-118000000}
 export AWS_PAGER="" AWS_REGION=$REGION AWS_DEFAULT_REGION=$REGION
 # This provider cannot read `aws login` profiles, and an exported token can expire mid-apply.
 # A private config file with credential_process refreshes credentials on demand, and leaves ~/.aws/config untouched.
@@ -41,26 +42,38 @@ if [ "$action" = destroy ]; then
   exit 0
 fi
 
-if [ "$action" = run ]; then
+state_value() { terraform state show -no-color "$1" | sed -n "s/^ *$2 *= *\"\(.*\)\"$/\1/p" | head -1; }
+
+if [ "$action" != finish ]; then
   [ -f .bundle/GIT_SHA ] || { echo "No bundle. Run scripts/bundle.sh in the container first."; exit 1; }
   [ "$(cat .bundle/GIT_SHA)" = "$(git rev-parse HEAD)" ] || { echo "The bundle is not from this commit. Rerun scripts/bundle.sh."; exit 1; }
   terraform init -input=false
-  [ -z "$(terraform state list 2>/dev/null)" ] || { echo "Terraform state is not empty. Run finish or destroy first."; exit 1; }
   NODES=$(($(sed -n 's/^core_nodes *= *//p' "profiles/$profile_name.tfvars") + 1))
-  NODES=$NODES ../scripts/preflight.sh
-  terraform apply -input=false "${tf_vars[@]}"
+  if [ "$action" = run ]; then
+    [ -z "$(terraform state list 2>/dev/null)" ] || { echo "Terraform state is not empty. Run finish, resume or destroy first."; exit 1; }
+    NODES=$NODES ../scripts/preflight.sh
+    terraform apply -input=false "${tf_vars[@]}"
+  else
+    bucket=$(state_value aws_s3_bucket.run bucket)
+    NODES=$NODES ../scripts/preflight.sh
+    terraform plan -input=false "${tf_vars[@]}" -out=.resume.tfplan
+    # the bucket holds the data and the first run's results: stop if this plan would touch it
+    if terraform show -no-color .resume.tfplan | grep -E "aws_s3_bucket.run (must|will) be (replaced|destroyed)"; then echo "This plan would delete the bucket. Nothing was changed."; exit 1; fi
+    # the stopped run's results move aside once, so the two runs never share a results directory
+    aws s3 ls "s3://$bucket/results_first_run/" >/dev/null 2>&1 || aws s3 mv --recursive --only-show-errors "s3://$bucket/results" "s3://$bucket/results_first_run"
+    terraform apply -input=false .resume.tfplan
+  fi
 fi
-
-state_value() { terraform state show -no-color "$1" | sed -n "s/^ *$2 *= *\"\(.*\)\"$/\1/p" | head -1; }
 cluster=$(state_value aws_emr_cluster.run id)
 bucket=$(state_value aws_s3_bucket.run bucket)
+started=$(aws emr describe-cluster --region $REGION --cluster-id "$cluster" --query Cluster.Status.Timeline.CreationDateTime --output text)
 echo "Waiting for cluster $cluster to end by itself. Safe to close: compute does not depend on this script."
 while :; do
   cluster_state=$(aws emr describe-cluster --region $REGION --cluster-id "$cluster" --query Cluster.Status.State --output text) \
     || { echo "AWS call failed. Run: aws login --profile $PROFILE, then ./scripts/cloud.sh finish $profile_name"; exit 1; }
   case "$cluster_state" in TERMINATED*) break ;; esac
   # second money guard: the cluster counts file opens, only CloudWatch counts the requests S3 bills for
-  requests=$(aws cloudwatch get-metric-statistics --region $REGION --namespace AWS/S3 --metric-name AllRequests --start-time "$(date -u -v-12H +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
+  requests=$(aws cloudwatch get-metric-statistics --region $REGION --namespace AWS/S3 --metric-name AllRequests --start-time "$started" --end-time "$(date -u +%FT%TZ)" \
     --period 43200 --statistics Sum --dimensions Name=BucketName,Value="$bucket" Name=FilterId,Value=EntireBucket --query 'sum(Datapoints[].Sum)' --output text 2>/dev/null | cut -d. -f1) || requests=0
   case "$requests" in ''|*[!0-9]*) requests=0 ;; esac
   if [ "$requests" -gt "$MAX_S3_REQUESTS" ]; then
@@ -75,7 +88,6 @@ mkdir -p "$out"
 aws s3 sync --only-show-errors "s3://$bucket/results" "$out/"
 aws s3 sync --only-show-errors "s3://$bucket/emr-logs" "$out/emr-logs/"
 aws emr describe-cluster --region $REGION --cluster-id "$cluster" > "$out/cluster.json"
-started=$(aws emr describe-cluster --region $REGION --cluster-id "$cluster" --query Cluster.Status.Timeline.CreationDateTime --output text)
 echo "Waiting 15 minutes for S3 request metrics to arrive..."
 sleep 900
 for metric in AllRequests GetRequests HeadRequests ListRequests PutRequests; do

@@ -105,6 +105,14 @@ plans = {
                         for c in table3_cells("s3://BUCKET/data", "traces", (10000, 20000, 50000))
                         + pick(cells("s3://BUCKET/data", 10000, "traces", False),
                                ("zipf_contained_sorted", "budget25_coverage_sorted", "budget25_lru_sorted", "budget50_coverage_sorted", "budget50_lru_sorted"))]),
+    # what the first full run lost when the account's spend limit stopped it after 7 runs, most valuable first.
+    # 50,000 files reruns the one-scan method next to its baseline, so that ratio comes from one cluster.
+    # 16 million opens at 4 requests each cost $26
+    "resume": dict(base, repeats=1, timeout_s=3600, spark_conf=emr_conf(9), max_file_opens=16_000_000, **emr,
+                   cells=[dict(c, methods=["NO_CACHE", "PCC_INLINE"]) for c in table3_cells("s3://BUCKET/data", "traces", (50000,))]
+                   + pick(cells("s3://BUCKET/data", 10000, "traces", False),
+                          ("zipf_contained_sorted", "budget25_coverage_sorted", "budget25_lru_sorted", "budget50_coverage_sorted", "budget50_lru_sorted"))
+                   + [dict(c, repeats=2) for c in table3_cells("s3://BUCKET/data", "traces", (10000,))]),
     "local_table3": dict(base, timeout_s=1800, cells=table3_cells(LOCAL_DATA, LOCAL_TRACES, (100,))),
     # same data in 1,000 and 10,000 files, so the file-count trend of Fig. 7 can be read locally
     "local_sf10": dict(base, timeout_s=3600, cells=table3_cells("/work/eval/data/sf10", LOCAL_TRACES, (1000, 10000))),

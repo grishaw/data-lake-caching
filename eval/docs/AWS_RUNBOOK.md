@@ -88,6 +88,14 @@ If a job fails or hits its limit, compute has stopped and the bucket is kept. Re
 ./scripts/cloud.sh destroy pilot
 ```
 
+If a run was stopped from outside, for example by the account's spend limit, the bucket still holds the data. A second cluster can run what is missing on it:
+
+```bash
+MAX_S3_REQUESTS=64000000 caffeinate -i ./scripts/cloud.sh resume resume
+```
+
+`plans/resume.json` lists the missing runs and `infra/profiles/resume.tfvars` sets the cluster. Results go to `results/cloud_resume`. The first run's results move to `results_first_run` in the bucket.
+
 Check the pilot against the independent oracle, on the local SF10 copy of the same data. Build the layouts first if `data/sf10` lacks them:
 
 ```bash
