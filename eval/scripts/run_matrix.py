@@ -6,7 +6,8 @@ A run that cannot start is skipped and recorded, so one failure cannot end the j
 Repeat 0 of every cell finishes before repeat 1 of any cell, so a time limit loses repeats and not whole cells.
 All runs in one results directory must come from one commit, jar and plan, or the script refuses to start.
 Method order is an independent seeded random permutation per repeat. Saved in schedule.jsonl with real sequence and time.
-Plan keys: seed, repeats, methods, timeout_s, cells; optional master, driver_memory, spark_conf, jar, sync_to.
+Plan keys: seed, repeats, methods, timeout_s, cells; optional master, driver_memory, spark_conf, jar, sync_to, max_file_opens.
+max_file_opens caps the files all runs may ask Spark to read. A run that could pass the cap in its worst case is skipped and recorded.
 Cell keys: name, layout, trace, answers; optional repeats, methods, extra, fraction_of, baseline_of.
 A method named NAME@2 runs NAME as a second independent copy, which is the A/A control.
 fraction_of with extra capacity-fraction sets the byte budget from that cell's unlimited PCC_INLINE cache.
@@ -78,6 +79,22 @@ def budget_from(cell, extra):
     return extra
 
 
+def worst_opens(cell):
+    # every query and the three warm-up scans reading every file of the layout
+    return (sum(1 for x in open(cell["trace"]) if x.strip()) + 3) * int(cell["layout"].rsplit("_", 1)[1])
+
+
+def spent_opens():
+    total = 0
+    for cell in plan["cells"]:
+        for d in (results / cell["name"]).glob("*/rep*"):
+            try:
+                total += 3 * json.load(open(d / "run.json"))["data_files"] + sum(json.loads(x)["files_planned"] for x in open(d / "queries.jsonl") if x.strip())
+            except (OSError, KeyError, ValueError):
+                total += worst_opens(cell)  # a run that died without its numbers counts as its worst case
+    return total
+
+
 def sync():
     # results leave the cluster after every run, so a lost node loses at most the run in flight
     if plan.get("sync_to"):
@@ -98,12 +115,18 @@ for rep in range(max(cell.get("repeats", plan["repeats"]) for cell in plan["cell
             out = results / cell["name"] / label / f"rep{rep}"
             if (out / "attempt.json").exists():
                 continue  # already attempted: finished or failed, it stays as it is
-            out.mkdir(parents=True, exist_ok=True)
-            (out / "attempt.json").write_text(json.dumps(dict(sequence=sequence, started_epoch=round(time.time(), 1))))
-            try:
-                extra = budget_from(cell, cell.get("extra", {}))
-            except (OSError, ValueError, IndexError) as e:
-                record = dict(cell=cell["name"], method=label, rep=rep, position=position, sequence=sequence, exit_code=-1, skipped=str(e))
+            skipped = None
+            if "max_file_opens" in plan and spent_opens() + worst_opens(cell) > plan["max_file_opens"]:
+                skipped = "file-open cap reached"
+            else:
+                out.mkdir(parents=True, exist_ok=True)
+                (out / "attempt.json").write_text(json.dumps(dict(sequence=sequence, started_epoch=round(time.time(), 1))))
+                try:
+                    extra = budget_from(cell, cell.get("extra", {}))
+                except (OSError, ValueError, IndexError) as e:
+                    skipped = str(e)
+            if skipped:
+                record = dict(cell=cell["name"], method=label, rep=rep, position=position, sequence=sequence, exit_code=-1, skipped=skipped)
                 schedule.write(json.dumps(record) + "\n")
                 schedule.flush()
                 print(json.dumps(record), flush=True)

@@ -14,6 +14,8 @@ profile_name=$1
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here/infra"
 REGION=eu-north-1
+# 118 million requests cost $47. With six hours of ten nodes that keeps a full run under $75
+MAX_S3_REQUESTS=118000000
 export AWS_PAGER="" AWS_REGION=$REGION AWS_DEFAULT_REGION=$REGION
 # This provider cannot read `aws login` profiles, and an exported token can expire mid-apply.
 # A private config file with credential_process refreshes credentials on demand, and leaves ~/.aws/config untouched.
@@ -57,6 +59,14 @@ while :; do
   cluster_state=$(aws emr describe-cluster --region $REGION --cluster-id "$cluster" --query Cluster.Status.State --output text) \
     || { echo "AWS call failed. Run: aws login --profile $PROFILE, then ./scripts/cloud.sh finish $profile_name"; exit 1; }
   case "$cluster_state" in TERMINATED*) break ;; esac
+  # second money guard: the cluster counts file opens, only CloudWatch counts the requests S3 bills for
+  requests=$(aws cloudwatch get-metric-statistics --region $REGION --namespace AWS/S3 --metric-name AllRequests --start-time "$(date -u -v-12H +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
+    --period 43200 --statistics Sum --dimensions Name=BucketName,Value="$bucket" Name=FilterId,Value=EntireBucket --query 'sum(Datapoints[].Sum)' --output text 2>/dev/null | cut -d. -f1) || requests=0
+  case "$requests" in ''|*[!0-9]*) requests=0 ;; esac
+  if [ "$requests" -gt "$MAX_S3_REQUESTS" ]; then
+    echo "S3 requests reached $requests, over the limit of $MAX_S3_REQUESTS. Terminating the cluster."
+    aws emr terminate-clusters --region $REGION --cluster-ids "$cluster"
+  fi
   sleep 120
 done
 echo "Cluster finished: $cluster_state"

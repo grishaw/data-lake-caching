@@ -140,7 +140,9 @@ for cell in plan["cells"]:
                         seen = cover_seen.setdefault(q["seq"], q["coverage_sha256"])
                         bad = bad or seen != q["coverage_sha256"]
                     else:
-                        bad = bad or q["coverage_size"] != len(want["coverage"])
+                        # a sorted copy cuts its files at sampled boundaries, so two copies of the data disagree on which files hold a row
+                        if not (data_root and "sorted" in cell["layout"]):
+                            bad = bad or q["coverage_size"] != len(want["coverage"])
                         if data_root is None:
                             bad = bad or q["coverage_sha256"] != want["coverage_sha256"]
                 elif label.split("@")[0] in ("PCC", "PCC_INLINE", "EXACT_FILE"):

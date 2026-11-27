@@ -10,10 +10,13 @@ scan() {
   left=0
   # expired credentials would otherwise look like an empty account
   aws sts get-caller-identity >/dev/null || { echo "CHECK FAILED: not signed in"; exit 2; }
-  tagged=$(aws resourcegroupstaggingapi get-resources --region $REGION --tag-filters Key=Project,Values=pcc-eval \
-    --query 'ResourceTagMappingList[].ResourceARN' --output text) || refused
-  tagged=$(echo "$tagged" | tr '\t' '\n' | grep -v ':elasticmapreduce:' || true)
-  [ -n "$tagged" ] && { echo "Tagged resources:"; echo "$tagged"; left=1; }
+  # asked from EC2 directly: the tagging API went on listing deleted volumes and terminated instances for over ten minutes
+  volumes=$(aws ec2 describe-volumes --region $REGION --filters Name=tag:Project,Values=pcc-eval --query 'Volumes[].VolumeId' --output text) || refused
+  [ -n "$volumes" ] && { echo "Volumes: $volumes"; left=1; }
+  interfaces=$(aws ec2 describe-network-interfaces --region $REGION --filters Name=tag:Project,Values=pcc-eval --query 'NetworkInterfaces[].NetworkInterfaceId' --output text) || refused
+  [ -n "$interfaces" ] && { echo "Network interfaces: $interfaces"; left=1; }
+  endpoints=$(aws ec2 describe-vpc-endpoints --region $REGION --filters Name=tag:Project,Values=pcc-eval --query 'VpcEndpoints[].VpcEndpointId' --output text) || refused
+  [ -n "$endpoints" ] && { echo "VPC endpoints: $endpoints"; left=1; }
   running=$(aws emr list-clusters --region $REGION --active --query "Clusters[?starts_with(Name,'pcc-eval')].Id" --output text) || refused
   [ -n "$running" ] && { echo "Active clusters: $running"; left=1; }
   instances=$(aws ec2 describe-instances --region $REGION --filters Name=tag:Project,Values=pcc-eval \

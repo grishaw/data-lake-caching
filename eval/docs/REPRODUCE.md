@@ -24,7 +24,7 @@ SF1, then SF10 for the unchanged original, which cannot finish at SF1:
 
 ```bash
 docker compose exec -T lab bash -c 'spark-submit --master "local[6]" --driver-memory 8g --files /opt/tpch-dbgen/dbgen,/opt/tpch-dbgen/dists.dss --class cloud.PrepareData target/pcc-eval.jar 1 1 /work/eval/data/sf1/stage file:///work/eval/data/sf1 random:100,sorted:100,skewqty:100'
-docker compose exec -T lab bash -c 'spark-submit --master "local[6]" --driver-memory 8g --files /opt/tpch-dbgen/dbgen,/opt/tpch-dbgen/dists.dss --class cloud.PrepareData target/pcc-eval.jar 10 6 /work/eval/data/sf10/stage file:///work/eval/data/sf10 random:1000,random:10000'
+docker compose exec -T lab bash -c 'spark-submit --master "local[6]" --driver-memory 8g --files /opt/tpch-dbgen/dbgen,/opt/tpch-dbgen/dists.dss --class cloud.PrepareData target/pcc-eval.jar 10 6 /work/eval/data/sf10/stage file:///work/eval/data/sf10 random:1000,random:10000,sorted:1000,sorted:10000'
 ```
 
 ## Stage A: unchanged original

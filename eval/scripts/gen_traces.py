@@ -112,7 +112,7 @@ def zipf(r, n, pool_size=30, s=1.1, repeat=0.5):
 
 
 def zipf_contained(r, n):
-    """Popular regions, never the same literals twice, so only containment can hit."""
+    """Popular regions, each draw a narrowed variant. Two variants can still coincide, so a few queries repeat exactly."""
     return zipf(r, n, repeat=0.0)
 
 

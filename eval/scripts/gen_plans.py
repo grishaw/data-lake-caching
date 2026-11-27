@@ -20,7 +20,7 @@ def cells(data, files, traces, heldout):
         # the paper's own query generator; seeds are the replication here, because one seed can be a lucky outlier
         dict(name="paper_generator_seed1", layout=layout("random"), trace=trace("smoke_paper_dec1998"), methods=AA, answers="ranges, hit ratios"),
         dict(name="official_q6_sorted", layout=layout("sorted"), trace=trace("smoke_official_q6"), answers="realistic parameters, Spark pruning on"),
-        dict(name="zipf_contained_sorted", layout=layout("sorted"), trace=trace("smoke_zipf_contained"), methods=AA, answers="Zipfian popularity, no repeats, so only containment can hit"),
+        dict(name="zipf_contained_sorted", layout=layout("sorted"), trace=trace("smoke_zipf_contained"), methods=AA, answers="Zipfian popularity, narrowed variants of popular predicates"),
         dict(name="share_repeat0_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat0"), answers="gain beyond repeats: no exact repeats"),
         dict(name="share_repeat30_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat30"), repeats=1, answers="gain beyond repeats: half and half"),
         dict(name="share_repeat60_sorted", layout=layout("sorted"), trace=trace("smoke_share_repeat60"), repeats=1, answers="gain beyond repeats: repeats only"),
@@ -98,13 +98,19 @@ plans = {
                   cells=[dict(c, repeats=2) if c["name"] == "zipf_contained_sorted" else dict(c, repeats=1)
                          for c in table3_cells("s3://BUCKET/data", "traces", (1000,)) + pick(cells("s3://BUCKET/data", 1000, "traces", False),
                                                                                              ("zipf_contained_sorted", "zipf_q1_sorted", "budget50_volume_sorted"))]),
-    # the grid agreed with Grisha: Table 3 at all three file counts, three repeats at 10,000 files
-    "full": dict(base, repeats=1, timeout_s=3600, spark_conf=emr_conf(9), **emr,
+    # the grid agreed with Grisha: Table 3 at all three file counts, three repeats at 10,000 files; then Zipf and a bounded cache at 10,000 sorted files.
+    # max_file_opens is the money guard: S3 bills per request, and 29 million opens at 4 requests each cost $46
+    "full": dict(base, repeats=1, timeout_s=3600, spark_conf=emr_conf(9), max_file_opens=29_000_000, **emr,
                  cells=[dict(c, repeats=3 if c["name"] == "table3_10000" else 1)
-                        for c in table3_cells("s3://BUCKET/data", "traces", (10000, 20000, 50000))]),
+                        for c in table3_cells("s3://BUCKET/data", "traces", (10000, 20000, 50000))
+                        + pick(cells("s3://BUCKET/data", 10000, "traces", False),
+                               ("zipf_contained_sorted", "budget25_coverage_sorted", "budget25_lru_sorted", "budget50_coverage_sorted", "budget50_lru_sorted"))]),
     "local_table3": dict(base, timeout_s=1800, cells=table3_cells(LOCAL_DATA, LOCAL_TRACES, (100,))),
     # same data in 1,000 and 10,000 files, so the file-count trend of Fig. 7 can be read locally
     "local_sf10": dict(base, timeout_s=3600, cells=table3_cells("/work/eval/data/sf10", LOCAL_TRACES, (1000, 10000))),
+    # the Zipf workload at the pilot's size and at ten times the files, to set against the cloud runs
+    "local_sf10_zipf": dict(base, timeout_s=3600, cells=[dict(name=f"zipf_sorted_{n}", layout=f"/work/eval/data/sf10/sorted_{n}", trace=f"{LOCAL_TRACES}/smoke_zipf_contained.jsonl",
+                                                          answers="Zipf at 1,000 and 10,000 sorted files") for n in (1000, 10000)]),
     "local_aa_skew": dict(base, timeout_s=1800, cells=[dict(name="aa_skewdata", layout=f"{LOCAL_DATA}/skewqty_100", trace=f"{LOCAL_TRACES}/smoke_share_repeat0.jsonl",
                                                             methods=["NO_CACHE", "NO_CACHE@2"], answers="noise floor of the skewed mixes")]),
     # a separate batch, so the existing local results keep their commit; the two source cells set the budgets
