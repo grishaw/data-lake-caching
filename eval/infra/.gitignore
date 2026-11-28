@@ -1,0 +1,6 @@
+.terraform/
+.terraform.lock.hcl
+terraform.tfstate*
+.bundle/
+.aws-config
+.resume.tfplan
