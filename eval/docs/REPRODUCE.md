@@ -47,7 +47,7 @@ docker compose exec -T lab bash scripts/local_all.sh
 
 `run_matrix.py` refuses a results directory from another commit, jar or plan. Move the old directory aside to rerun.
 
-Held-out check, run once, after everything is frozen:
+The held-out mix. It was not used while the runner was developed, and it ran once at the end:
 
 ```bash
 docker compose exec -T lab python3 scripts/run_matrix.py plans/local_heldout.json results/local_heldout

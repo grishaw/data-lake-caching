@@ -98,7 +98,7 @@ All must hold before the full run:
 2. `progress.log` reaches `done`.
 3. `scan_bytes_read` is above zero on EMRFS and plausible against Parquet file sizes.
 4. `spark_default_parallelism` in `run.json` is close to 16 on the pilot and 72 on the full run, and the recorded plans show `PushedFilters`.
-5. The A/A cell is not separated. If it is, raise `MIN_EFFECT` in `analyze.py` and record why.
+5. The noise check (no cache against itself, the `NO_CACHE@2` runs) is not separated. If it is, raise `MIN_EFFECT` in `analyze.py` and record why.
 6. Requests per file are known from the S3 metrics, joined to `schedule.jsonl` by time, and checked against the bill. The full estimate is then redone.
 7. `check_leftovers.sh` reports no leftovers.
 8. At least one unchanged-original case prints a `Bottom line`. A null error at `Benchmark.java:122` from an empty result is expected sometimes at this scale.

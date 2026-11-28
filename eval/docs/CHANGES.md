@@ -51,7 +51,7 @@ Each summary also reports `optimal_files`: the files that really hold matching r
 
 - `EXACT_FILE` stores qualifying files for an exact predicate, with no admission threshold, and learns them in the same scan on a miss. An exact hit is a plain scan of the stored files.
 - `PCC_INLINE` is the same cache, lookup and threshold as `PCC`, but one `groupBy(input_file_name())` scan returns the answer and the coverage together.
-  An exact hit is a plain scan, since coverage is already tight. It is a changed method and it is reported separately. The paper never evaluated it, so it must be disclosed as such.
+  An exact hit is a plain scan, since coverage is already tight. The cache rule is the same as in the paper; only the place where the coverage set is collected is different.
   Its collection cost sits inside `exec_ns`, with `coverage_ns` zero. Budget cells run only this method; the two PCC methods hit the same queries, which the analyzer enforces.
 - Query templates beyond Q6: Q1 with its real group-by, with official parameters (nearly every file qualifies) and with selective parameters.
 - Workloads: the paper's generator with three seeds, the ranges in the repo's test defaults, the same generator with bounds clipped to the data so exact matching gets a fair chance,

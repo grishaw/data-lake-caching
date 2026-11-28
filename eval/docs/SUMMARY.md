@@ -9,7 +9,7 @@ Evaluation of "Predicate Containment Caching in Cloud Data Lakes": local runs on
 
 | Runs | Setup | Count | Answers | Summary |
 |---|---|---|---|---|
-| Local workloads | Laptop, SF1, 100 files | 205 | All match the independent oracle | `results/final_20261126/local/summary.md` |
+| Local workloads | Laptop, SF1, 100 files | 205 | All match the oracle, a separate implementation of the queries (`scripts/oracle.py`) | `results/final_20261126/local/summary.md` |
 | Local, skewed mixes and 10% budget | Laptop, SF1, 100 files | 46 | All match | `results/final_20261126/local_extra/summary.md` |
 | Local Table 3 | Laptop, SF1, 100 files | 9 | All match | `results/final_20261126/local_table3/summary.md` |
 | Local Table 3, more files | Laptop, SF10, 1,000 and 10,000 files | 18 | All match | `results/final_20261126/local_sf10/summary.md` |
@@ -28,17 +28,20 @@ Because of this, 10,000 files ran once on each cluster and not three times, and 
 ## Main result
 
 Table 3 of the paper, 100 queries, time in seconds. PCC is the method `PCC_INLINE` in the code: the coverage set is collected in the same scan that answers the query.
+In the original code the coverage set is collected by a second scan after the query, and the query timer stops before that scan (`cloud/Benchmark.java`).
+With the second scan kept and its time counted (the method `PCC` in the runner), PCC takes 123%, 98% and 38% of the no-cache time at 100, 1,000 and 10,000 files on the laptop. That version did not run in the cloud.
 
 | Files | Where | No cache | PCC | PCC time as a percent of no cache |
 |---|---|---|---|---|
 | 100 | Laptop, SF1 | 10.7 | 8.9 | 83% |
 | 1,000 | Laptop, SF10 | 48.6 | 32.1 | 66% |
 | 10,000 | Laptop, SF10 | 376.8 | 87.5 | 23% |
-| 10,000 | S3, SF100 | 580 | 327 | 56% |
+| 10,000 | S3, SF100, first cluster | 580 | 327 | 56% |
+| 10,000 | S3, SF100, second cluster | 588 | 354 | 60% |
 | 20,000 | S3, SF100 | 963 | 392 | 41% |
 | 50,000 | S3, SF100 | 2,080 | 573 | 28% |
 
-The paper's Table 3 has 341 / 607, 391 / 910 and 681 / 2056 seconds for PCC / no cache at the three cloud sizes.
+The paper's Table 3 has 341 / 607, 391 / 910 and 681 / 2056 seconds for PCC / no cache at the three cloud sizes. Its PCC times do not include the coverage scan.
 
 ## Other findings
 
@@ -46,7 +49,8 @@ The paper's Table 3 has 341 / 607, 391 / 910 and 681 / 2056 seconds for PCC / no
 2. On sorted files Spark already skips most of the data with Parquet min/max statistics, so a file-level cache has less to save.
 3. The naive cache is the cheapest method when queries repeat exactly, and gives nothing when they do not.
 4. The repo's test-default ranges return no rows on every query at SF1, so their numbers say little about speed.
-5. S3 requests cost more than compute in the cloud runs: about 4 requests per file opened. PCC at 50,000 files made 30% of the requests of no cache.
+   With skewed data 15 of the 50 Zipf queries return no rows; on the other 35 PCC takes 109% of no cache.
+5. S3 requests cost more than compute in the cloud runs: 3.3 to 4.0 requests per file opened. PCC at 50,000 files made 30% of the requests of no cache.
 
 ## Not covered
 

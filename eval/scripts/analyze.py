@@ -7,12 +7,12 @@ With --reference (cloud), every method must agree with NO_CACHE query by query, 
 --data-root checks cloud results against the oracle on a local copy of the same data, for example the pilot against local SF10.
 File names differ between copies, so coverage is then compared by size only.
 
-Timing rule, stated before the run:
+Timing rule:
 A method's cost is reported as a ratio of total workload to NO_CACHE in the same cell, with a 95% bootstrap interval over queries,
 using per-query means across repeats, from one commit only. The same is reported for the direct pairs in PAIRS.
 "separated" means the whole interval lies outside 1 +/- MIN_EFFECT. Otherwise "not separated".
 A/A cells (NO_CACHE against a second NO_CACHE) show how often that rule fires on no real difference. The interval covers query-to-query
-variation, not run-to-run drift, so it can be too narrow with one repeat. These words describe one run of one setup. They support no general claim.
+variation, not run-to-run drift, so it can be too narrow with one repeat.
 MIN_EFFECT must be reset from the pilot's A/A runs before the full run is read.
 """
 import json
