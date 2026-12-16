@@ -2,15 +2,14 @@
 # Run on your Mac, in a terminal, from eval/:
 #   ./scripts/cloud.sh pilot            up, wait, collect, destroy, prove nothing is left
 #   ./scripts/cloud.sh full
-#   ./scripts/cloud.sh resume full      a second cluster on the bucket and data a stopped run left; the profile's plan skips the runs already done
-#   ./scripts/cloud.sh finish pilot     resume waiting and collecting, after a lost login or a closed terminal
+#   ./scripts/cloud.sh finish pilot     go back to waiting and collecting, after a lost login or a closed terminal
 #   ./scripts/cloud.sh destroy pilot    remove everything, after you have looked at a failed run
 # Needs PROFILE (your AWS profile) and EXPECTED_ACCOUNT (its account ID) in the environment.
 # Compute stops by itself, even if this script dies. Storage stays until destroy.
 set -euo pipefail
 : "${PROFILE:?Set PROFILE to your AWS profile}" "${EXPECTED_ACCOUNT:?Set EXPECTED_ACCOUNT to the AWS account ID}"
 action=run
-case "$1" in finish|destroy|resume) action=$1; shift ;; esac
+case "$1" in finish|destroy) action=$1; shift ;; esac
 profile_name=$1
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here/infra"
@@ -49,20 +48,9 @@ if [ "$action" != finish ]; then
   [ "$(cat .bundle/GIT_SHA)" = "$(git rev-parse HEAD)" ] || { echo "The bundle is not from this commit. Rerun scripts/bundle.sh."; exit 1; }
   terraform init -input=false
   NODES=$(($(sed -n 's/^core_nodes *= *//p' "profiles/$profile_name.tfvars") + 1))
-  if [ "$action" = run ]; then
-    [ -z "$(terraform state list 2>/dev/null)" ] || { echo "Terraform state is not empty. Run finish, resume or destroy first."; exit 1; }
-    NODES=$NODES ../scripts/preflight.sh
-    terraform apply -input=false "${tf_vars[@]}"
-  else
-    bucket=$(state_value aws_s3_bucket.run bucket)
-    NODES=$NODES ../scripts/preflight.sh
-    terraform plan -input=false "${tf_vars[@]}" -out=.resume.tfplan
-    # the bucket holds the data and the first run's results: stop if this plan would touch it
-    if terraform show -no-color .resume.tfplan | grep -E "aws_s3_bucket.run (must|will) be (replaced|destroyed)"; then echo "This plan would delete the bucket. Nothing was changed."; exit 1; fi
-    # the stopped run's results move aside once, so the two runs never share a results directory
-    aws s3 ls "s3://$bucket/results_first_run/" >/dev/null 2>&1 || aws s3 mv --recursive --only-show-errors "s3://$bucket/results" "s3://$bucket/results_first_run"
-    terraform apply -input=false .resume.tfplan
-  fi
+  [ -z "$(terraform state list 2>/dev/null)" ] || { echo "Terraform state is not empty. Run finish or destroy first."; exit 1; }
+  NODES=$NODES ../scripts/preflight.sh
+  terraform apply -input=false "${tf_vars[@]}"
 fi
 cluster=$(state_value aws_emr_cluster.run id)
 bucket=$(state_value aws_s3_bucket.run bucket)

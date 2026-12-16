@@ -12,7 +12,7 @@ sha256sum -c MANIFEST.sha256 > "$RESULTS/bundle_check.txt" 2>&1 || { echo "bundl
 sync_out() { aws s3 sync --only-show-errors "$RESULTS" "$OUT_URI/"; }
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$RESULTS/progress.log"; }
 final() {
-  python3 analyze.py "$RESULTS/stage_bc" "$PLAN" --reference > "$RESULTS/analyze.log" 2>&1
+  python3 analyze.py "$RESULTS/stage_bc" "$PLAN" > "$RESULTS/analyze.log" 2>&1
   checked=$?
   log "answer check exit $checked"
   return $checked

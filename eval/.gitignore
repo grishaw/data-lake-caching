@@ -6,6 +6,6 @@ target/
 work/
 results/**/*
 !results/*/
-# the summaries that README.md lists are added by hand with git add -f
+!results/summary.md
 docker/*.tgz
 __pycache__/

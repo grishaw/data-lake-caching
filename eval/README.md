@@ -71,9 +71,13 @@ The rows for 10 and 50 queries are the first 10 and 50 queries of the 100-query 
 
 ## Where the numbers come from
 
-The numbers come from three clusters of the same type. The first was stopped by a spend limit on the AWS account after the runs at 10,000 and 20,000 files.
-The second ran 50,000 files (PCC and no cache) and Table 3. The third ran the naive cache at 50,000 files and the two volume-optimized rows, each next to its own no-cache run (plan `rest`).
-The summary of each cluster is in `results/cloud_full`, `results/cloud_resume` and `results/cloud_rest`.
+The numbers come from three clusters of the same type. Every number in the tables is from one run.
+
+1. 10,000 and 20,000 files, then PCC at 50,000 files. A spend limit on the AWS account stopped this cluster.
+2. 50,000 files (PCC and no cache) and Table 3, except the two volume-optimized rows. It also repeated 10,000 files, and PCC took 60% of the no-cache time there instead of 56%.
+3. The naive cache at 50,000 files and the two volume-optimized rows, with a no-cache run of the Zipf workload to compare them with (plan `rest`).
+
+All the runs, with the repeats, are in [results/summary.md](results/summary.md).
 The plan `full` runs everything on one cluster.
 
 ## How to run
@@ -121,6 +125,6 @@ The pilot costs about $1 and the plan `full` about $50. Three guards bound the c
 | `scripts/gen_traces.py`, `scripts/gen_plans.py` | Write the queries and the run plans |
 | `scripts/run_matrix.py` | Runs a plan, one method at a time |
 | `scripts/analyze.py` | Checks every answer and writes the summary |
-| `scripts/oracle.py` | A second implementation of the queries, to check a run against a local copy of the data |
+| `results/summary.md` | Every run, with its time, hits, files read, S3 requests and cache size |
 | `scripts/cloud.sh`, `scripts/cloud_run.sh` | Start a run from your machine; the job on the cluster |
 | `infra/` | Terraform for the bucket, the network and the cluster |
