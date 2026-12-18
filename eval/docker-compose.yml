@@ -1,0 +1,18 @@
+services:
+  lab:
+    build:
+      context: ./docker
+    image: pcc-eval-lab:1
+    working_dir: /work/eval
+    command: ["sleep", "infinity"]
+    cpus: 6
+    mem_limit: 12g
+    memswap_limit: 12g
+    pids_limit: 4096
+    volumes:
+      - ..:/work
+      - m2:/root/.m2
+    profiles: ["lab"]
+
+volumes:
+  m2:

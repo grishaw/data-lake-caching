@@ -1,0 +1,9 @@
+data/
+plans/
+traces/
+private/
+target/
+work/
+results/
+docker/*.tgz
+__pycache__/
