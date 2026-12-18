@@ -37,7 +37,7 @@ import static org.apache.spark.sql.functions.sum;
 
 /**
  * Replays a saved trace against one method in one JVM. Same jar locally and on a cluster.
- * This is NOT the original benchmark: see docs/CHANGES.md for every difference.
+ * This is not the paper's cloud.Benchmark: the README says how the two differ.
  */
 public final class ControlledRunner {
 

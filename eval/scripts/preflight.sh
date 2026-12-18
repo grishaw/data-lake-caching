@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only checks before anything is created. Run on your Mac. Exit 1 stops cloud.sh before spending anything.
+# Read-only checks before anything is created. Exit 1 stops cloud.sh before spending anything.
 set -o pipefail
 export AWS_PAGER=""
 REGION=${REGION:-eu-north-1}

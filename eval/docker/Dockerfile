@@ -20,7 +20,7 @@ RUN curl -fsSL -o /opt/spark/jars/hadoop-aws-${HADOOP_AWS_VERSION}.jar \
     && curl -fsSL -o /opt/spark/jars/aws-java-sdk-bundle-${AWS_SDK_VERSION}.jar \
       https://repo1.maven.org/maven2/com/amazonaws/aws-java-sdk-bundle/${AWS_SDK_VERSION}/aws-java-sdk-bundle-${AWS_SDK_VERSION}.jar
 
-# TPC-H dbgen. This is a community mirror, not the TPC download; Q6 at SF1 is checked against the published answer.
+# TPC-H dbgen, from a community mirror at a fixed commit.
 RUN git clone https://github.com/electrum/tpch-dbgen.git /opt/tpch-dbgen \
     && cd /opt/tpch-dbgen && git checkout ${TPCH_DBGEN_COMMIT} \
     && make -j4 CC=gcc DATABASE=ORACLE MACHINE=LINUX WORKLOAD=TPCH CFLAGS="-g -DDBNAME=\\\"dss\\\" -DLINUX -DORACLE -DTPCH -DRNG_TEST -D_FILE_OFFSET_BITS=64 -fcommon -std=gnu89 -w -static" dbgen

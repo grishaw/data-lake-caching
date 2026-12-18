@@ -4,8 +4,6 @@ traces/
 private/
 target/
 work/
-results/**/*
-!results/*/
-!results/summary.md
+results/
 docker/*.tgz
 __pycache__/

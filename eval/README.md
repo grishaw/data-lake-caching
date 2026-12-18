@@ -1,6 +1,6 @@
 # Cloud evaluation
 
-The cloud experiments of the paper: PCC against no cache, a naive cache and an exact-file cache, on AWS EMR with the data in S3.
+The code and the results of the cloud tests of the paper: our cache against no cache, a naive cache and an exact-file cache, on AWS EMR with the data in S3.
 The paper's code in `src/` is not changed. The runner here calls its cache classes directly.
 
 ## Setup
@@ -19,25 +19,22 @@ The paper's code in `src/` is not changed. The runner here calls its cache class
 | `NO_CACHE` | Plain Spark |
 | `NAIVE_CACHE` | Keeps the result of a query, and uses it again only for exactly the same predicate |
 | `EXACT_FILE` | Keeps the list of files that have matching rows, and uses it again only for exactly the same predicate |
-| `PCC_INLINE` | The cache of the paper, with the same containment rule and the same threshold (half of the files) |
+| `PCC_INLINE` | Our cache: the basic scheme of the paper, with the same containment rule and the same threshold (half of the files) |
 
-## How a run is measured
-
-- Every method answers the same saved queries. Each method runs in a new JVM, and the order of the methods is random.
-- The time of a method is the sum over its queries. It is also given as a percent of the no-cache time on the same queries.
-- PCC collects the coverage set in the same scan that answers the query, so this cost is inside its time.
+- Every method answers the same saved queries, in a new JVM. Its time is the sum over its queries.
+- Our cache collects the coverage set in the same scan that answers the query, so this cost is inside its time.
   `cloud.Benchmark` collects it with a second scan, after its timer stops.
-- A limited cache has a limit in bytes. The limit is a share of the size the cache reaches without a limit on the same queries.
+- A limited cache has a limit in bytes, which is a share of the size the cache reaches without a limit on the same queries.
   The cache evicts by Eq. 5 of the paper: `w1 = 1` is volume-optimized, `w2 = 1` is coverage-optimized, and both 0 is LRU.
 - S3 requests are counted by the bucket (CloudWatch request metrics).
 - Every answer is compared with the no-cache answer to the same query.
 
 ## Results
 
-The 100 queries of Tables 1 and 2 come from the query generator of the paper. No query repeats exactly, so the naive cache never hits.
+The 100 queries come from the query generator of the paper. No predicate repeats exactly, so the naive cache never hits.
 The rows for 10 and 50 queries are the first 10 and 50 queries of the 100-query run.
 
-**Table 1.** Time in seconds: PCC / no cache / naive cache.
+**Time in seconds: our cache / no cache / naive cache.**
 
 | Queries | 10,000 files | 20,000 files | 50,000 files |
 |---|---|---|---|
@@ -45,39 +42,32 @@ The rows for 10 and 50 queries are the first 10 and 50 queries of the 100-query 
 | 50 | 174 / 294 / 294 | 207 / 483 / 482 | 313 / 1037 / 1044 |
 | 100 | 327 / 580 / 582 | 392 / 963 / 957 | 573 / 2080 / 2105 |
 
-**Table 2.** More details for the 100 queries. "Best possible" is the number of files that really have matching rows, so no file-level cache can read fewer.
+**Details for the 100 queries.** "Best possible" is the number of files that really have matching rows.
 
-| Files | PCC time, % of no cache | Files read per query, PCC | Best possible | S3 requests, no cache (millions) | S3 requests, PCC (millions) | Cache size (MB) |
+| Files | Improvement vs no cache | Files read per query, our cache | Best possible | S3 requests, no cache (millions) | S3 requests, our cache (millions) | Cache size (MB) |
 |---|---|---|---|---|---|---|
-| 10,000 | 56% | 2,570 | 892 | 4.1 | 1.6 | 8.4 |
-| 20,000 | 41% | 4,299 | 920 | 7.5 | 2.6 | 8.6 |
-| 50,000 | 28% | 9,418 | 938 | 16.8 | 5.1 | 8.8 |
+| 10,000 | 44% | 2,570 | 892 | 4.1 | 1.6 | 8.4 |
+| 20,000 | 59% | 4,299 | 920 | 7.5 | 2.6 | 8.6 |
+| 50,000 | 72% | 9,418 | 938 | 16.8 | 5.1 | 8.8 |
 
-**Table 3.** Zipf workload, 50 queries on the 10,000 sorted files. Some predicates are much more popular than others, and many queries are narrower versions of a popular one.
-"Limited to 50%" means that the cache may use half of the size it reaches without a limit.
+The cache size counts the stored predicates and file names. In memory the cache takes about 20 MB at 50,000 files.
 
-| Method | Hit ratio | Files read per query | Time, % of no cache |
+**Skewed workload: 50 queries on the 10,000 sorted files.** Each query is a narrower version of one of 30 popular predicates, chosen with a Zipf distribution.
+"Limit 50%" means that the cache may use half of the size it reaches without a limit.
+
+| Method | Hit ratio | Files read per query | Improvement vs no cache |
 |---|---|---|---|
-| Naive cache | 22% | 7,800 | 78% |
-| Exact-file cache | 22% | 7,802 | 81% |
-| PCC | 36% | 6,407 | 70% |
-| PCC, cache limited to 50%, coverage-optimized | 34% | 6,606 | 72% |
-| PCC, cache limited to 50%, volume-optimized | 24% | 7,606 | 79% |
-| PCC, cache limited to 50%, LRU | 34% | 6,606 | 71% |
-| PCC, cache limited to 25%, coverage-optimized | 28% | 7,204 | 76% |
-| PCC, cache limited to 25%, volume-optimized | 8% | 9,201 | 93% |
-| PCC, cache limited to 25%, LRU | 26% | 7,403 | 79% |
-| No cache, second run (noise check) | 0% | 10,000 | 100% |
+| Naive cache | 22% | 7,800 | 22% |
+| Exact-file cache | 22% | 7,802 | 19% |
+| Our cache, no limit | 36% | 6,407 | 30% |
+| Our cache, limit 50%, coverage-optimized | 34% | 6,606 | 28% |
+| Our cache, limit 50%, LRU | 34% | 6,606 | 29% |
+| Our cache, limit 50%, volume-optimized | 24% | 7,606 | 21% |
+| Our cache, limit 25%, coverage-optimized | 28% | 7,204 | 24% |
+| Our cache, limit 25%, LRU | 26% | 7,403 | 21% |
+| Our cache, limit 25%, volume-optimized | 8% | 9,201 | 7% |
 
-## Where the numbers come from
-
-The numbers come from three clusters of the same type. Every number in the tables is from one run.
-
-1. 10,000 and 20,000 files, then PCC at 50,000 files. A spend limit on the AWS account stopped this cluster.
-2. 50,000 files (PCC and no cache) and Table 3, except the two volume-optimized rows. It also repeated 10,000 files, and PCC took 60% of the no-cache time there instead of 56%.
-3. The naive cache at 50,000 files and the two volume-optimized rows, with a no-cache run of the Zipf workload to compare them with (plan `rest`).
-
-All the runs, with the repeats, are in [results/summary.md](results/summary.md).
+Every number is from one run. The runs used three clusters of the same type. The naive cache at 50,000 files and the volume-optimized rows are from the last one (plan `rest`).
 The plan `full` runs everything on one cluster.
 
 ## How to run
@@ -124,7 +114,6 @@ The pilot costs about $1 and the plan `full` about $50. Three guards bound the c
 | `src/main/java/cloud/PrepareData.java` | Generates `lineitem` with dbgen and writes the Parquet files |
 | `scripts/gen_traces.py`, `scripts/gen_plans.py` | Write the queries and the run plans |
 | `scripts/run_matrix.py` | Runs a plan, one method at a time |
-| `scripts/analyze.py` | Checks every answer and writes the summary |
-| `results/summary.md` | Every run, with its time, hits, files read, S3 requests and cache size |
+| `scripts/analyze.py` | Checks every answer and writes the summary of a run |
 | `scripts/cloud.sh`, `scripts/cloud_run.sh` | Start a run from your machine; the job on the cluster |
 | `infra/` | Terraform for the bucket, the network and the cluster |

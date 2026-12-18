@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on your Mac, in a terminal, from eval/:
+# Run on your machine, from eval/:
 #   ./scripts/cloud.sh pilot            up, wait, collect, destroy, prove nothing is left
 #   ./scripts/cloud.sh full
 #   ./scripts/cloud.sh finish pilot     go back to waiting and collecting, after a lost login or a closed terminal

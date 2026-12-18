@@ -109,7 +109,7 @@ final class CacheStore {
         return w1 * v + w2 * c;
     }
 
-    // shortcut: linear scan instead of the paper's heap, overstates eviction cost for large caches; use a heap if a cache exceeds a few thousand entries
+    // a linear scan instead of the paper's heap: slower for thousands of entries, and the caches here hold at most 100
     private void removeLowestScore() {
         double vMin = Double.POSITIVE_INFINITY, vMax = Double.NEGATIVE_INFINITY;
         double cMin = Double.POSITIVE_INFINITY, cMax = Double.NEGATIVE_INFINITY;
