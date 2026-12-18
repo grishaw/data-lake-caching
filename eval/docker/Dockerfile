@@ -6,8 +6,7 @@ ARG AWS_SDK_VERSION=1.11.1026
 ARG TPCH_DBGEN_COMMIT=32f1c1b92d1664dba542e927d23d86ffa57aa253
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential git curl procps python3 python3-pip python3-venv time \
-    && pip3 install --break-system-packages --no-cache-dir pyarrow==15.0.2 numpy==1.26.4 \
+      build-essential git curl procps python3 python3-venv time \
     && rm -rf /var/lib/apt/lists/*
 
 # Spark 3.3.1 from the build context. scripts/fetch_spark.sh verified it against Apache's published SHA-512.

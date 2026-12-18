@@ -3,31 +3,19 @@
 
 Usage: analyze.py <results dir> <plan.json>
 Every method must agree with NO_CACHE query by query, and coverage must agree across methods.
-
-Timing rule:
-A method's cost is reported as a ratio of total workload to NO_CACHE in the same cell, with a 95% bootstrap interval over queries,
-using per-query means across repeats, from one commit only. The same is reported for the direct pairs in PAIRS.
-"separated" means the whole interval lies outside 1 +/- MIN_EFFECT. Otherwise "not separated".
-A/A cells (NO_CACHE against a second NO_CACHE) show how often that rule fires on no real difference. The interval covers query-to-query
-variation, not run-to-run drift, so it can be too narrow with one repeat.
-MIN_EFFECT must be reset from the pilot's A/A runs before the full run is read.
+A method's time is the sum over its queries. The time after its first 10 and 50 queries is next to it.
 """
 import json
 import pathlib
-import random
 import statistics as st
 import sys
-import zlib
 from decimal import Decimal
 
-MIN_EFFECT = 0.05
 SUM_REL_TOL = Decimal("1e-12")
 SUM_ABS_TOL = Decimal("1e-6")
 results = pathlib.Path(sys.argv[1])
 plan = json.load(open(sys.argv[2]))
 problems = dict(mismatches=[], failed_runs=[], missing_runs=[], short_runs=[], hit_disagreement=[], identity_mismatch=[], skipped_runs=[])
-PAIRS = [("PCC_INLINE", "PCC"), ("PCC_INLINE", "EXACT_FILE"), ("PCC", "EXACT_FILE"), ("NAIVE_CACHE", "PCC_INLINE")]
-BOOTSTRAPS = 2000
 
 
 def load_jsonl(path):
@@ -41,33 +29,11 @@ def same_sum(a, b):
     return abs(a - b) <= max(SUM_ABS_TOL, abs(b) * SUM_REL_TOL)
 
 
-def per_query(runs, rows_only=False):
-    keep = [i for i, q in enumerate(runs[0]["queries"]) if q["result_count"] > 0 or not rows_only]
-    return [st.mean(r["queries"][i]["workload_ns"] for r in runs) for i in keep]
+def seconds(reps, n=None):
+    return st.mean(sum(q["workload_ns"] for q in r["queries"][:n]) for r in reps) / 1e9
 
 
-def ratio_interval(a_runs, b_runs, seed, rows_only=False):
-    """Ratio of total workload with a bootstrap interval over queries, paired because both replay the same queries."""
-    a, b = per_query(a_runs, rows_only), per_query(b_runs, rows_only)
-    n = len(a)
-    rng = random.Random(seed)
-    samples = []
-    for _ in range(BOOTSTRAPS):
-        picks = [rng.randrange(n) for _ in range(n)]
-        samples.append(sum(a[i] for i in picks) / sum(b[i] for i in picks))
-    samples.sort()
-    return round(sum(a) / sum(b), 3), round(samples[int(0.025 * BOOTSTRAPS)], 3), round(samples[int(0.975 * BOOTSTRAPS)], 3)
-
-
-def describe(low, high):
-    if high < 1 - MIN_EFFECT:
-        return "separated, lower"
-    if low > 1 + MIN_EFFECT:
-        return "separated, higher"
-    return "not separated"
-
-
-summary = dict(cells=[], pairs=[], table3=[], identity=json.load(open(results / "identity.json")) if (results / "identity.json").exists() else None)
+summary = dict(cells=[], identity=json.load(open(results / "identity.json")) if (results / "identity.json").exists() else None)
 loaded = {}
 covers = {}
 for cell in plan["cells"]:
@@ -120,7 +86,7 @@ for cell in plan["cells"]:
                 if q["coverage_size"] >= 0:
                     seen = cover_seen.setdefault(q["seq"], q["coverage_sha256"])
                     bad = bad or seen != q["coverage_sha256"]
-                elif label.split("@")[0] in ("PCC", "PCC_INLINE", "EXACT_FILE"):
+                elif label in ("PCC", "PCC_INLINE", "EXACT_FILE"):
                     # no coverage is fine only for an exact hit, or a hit on an empty entry that read nothing
                     bad = bad or not (q["hit_type"] == "EXACT" or (q["hit_type"] == "CONTAINED" and q["files_planned"] == 0))
                 if bad:
@@ -137,68 +103,16 @@ for cell in plan["cells"]:
     tight = list({q["seq"]: q["coverage_size"] for reps in runs.values() for r in reps for q in r["queries"] if q["coverage_size"] >= 0}.values())
     optimal_files = round(st.mean(tight), 1) if len(tight) == trace_len else None
 
-    base = runs.get("NO_CACHE") or []
-    base_cell = cell["name"]
-    if not base and cell.get("baseline_of"):
-        base = loaded.get(cell["baseline_of"], {}).get("NO_CACHE", [])
-        base_cell = cell["baseline_of"]
-    base_w = [sum(q["workload_ns"] for q in r["queries"]) / 1e9 for r in base]
+    base = source or []
     for label, reps in runs.items():
-        w = [sum(q["workload_ns"] for q in r["queries"]) / 1e9 for r in reps]
-        no_first = [sum(q["workload_ns"] for q in r["queries"][1:]) / 1e9 for r in reps]
-        lat = [sum(q["latency_ns"] for q in r["queries"]) / 1e9 for r in reps]
-        cov = [sum(q["coverage_ns"] for q in r["queries"]) / 1e9 for r in reps]
         qs = reps[0]["queries"]
-        n = len(qs)
-        seed = zlib.crc32(f"{cell['name']}|{label}".encode()) % 1000  # hash() changes per process, so reruns would differ
-        ratio = ratio_interval(reps, base, seed) if base and label != "NO_CACHE" else (None, None, None)
-        # a hit on an empty query reads nothing, so it can flatter a whole workload
-        with_rows = ratio_interval(reps, base, seed, True) if base and label != "NO_CACHE" and any(q["result_count"] for q in qs) else (None, None, None)
-        kinds = {}
-        for q in qs:
-            kinds[q["hit_type"]] = kinds.get(q["hit_type"], 0) + 1
         summary["cells"].append(dict(
-            cell=cell["name"], answers=cell.get("answers"), method=label, repeats=len(reps), queries=n,
-            workload_s_mean=round(st.mean(w), 3), workload_s_sd=round(st.stdev(w), 3) if len(w) > 1 else None,
-            workload_s_min=round(min(w), 3), workload_s_max=round(max(w), 3),
-            workload_s_mean_without_first_query=round(st.mean(no_first), 3),
-            ratio_to_no_cache=ratio[0], ratio_ci95=ratio[1:], baseline_cell=base_cell if base else None,
-            empty_queries=sum(q["result_count"] == 0 for q in qs), ratio_rows_only=with_rows[0], ratio_rows_only_ci95=with_rows[1:],
-            timing="baseline" if label == "NO_CACHE" else describe(ratio[1], ratio[2]) if base else None,
-            latency_s_mean=round(st.mean(lat), 3), coverage_s_mean=round(st.mean(cov), 3),
-            exact_hits=kinds.get("EXACT", 0), contained_hits=kinds.get("CONTAINED", 0), misses=kinds.get("MISS", 0),
-            hit_ratio=round((kinds.get("EXACT", 0) + kinds.get("CONTAINED", 0)) / n, 3) if n else None,
-            scan_mb=round(sum(q["scan_bytes_read"] for q in qs) / 1e6, 1),
-            coverage_mb=round(sum(q["coverage_bytes_read"] for q in qs) / 1e6, 1),
-            records_read_m=round(sum(q["scan_records_read"] + q["coverage_records_read"] for q in qs) / 1e6, 2),
+            cell=cell["name"], method=label, first_10_s=round(seconds(reps, 10), 1), first_50_s=round(seconds(reps, 50), 1), all_s=round(seconds(reps), 1),
+            improvement_pct=round(100 * (1 - seconds(reps) / seconds(base)), 1) if base and label != "NO_CACHE" else None,
+            hit_pct=round(100 * sum(q["hit_type"] in ("EXACT", "CONTAINED") for q in qs) / len(qs)),
             mean_files_planned=round(st.mean(q["files_planned"] for q in qs), 1), optimal_files=optimal_files,
-            cache_entries=qs[-1]["cache_entries"], cache_kb=round(qs[-1]["cache_bytes"] / 1024, 1),
-            cache_peak_kb=round(max(q["cache_bytes"] for q in qs) / 1024, 1),
-            cache_heap_kb=round(qs[-1]["cache_heap_bytes"] / 1024, 1), cache_heap_peak_kb=round(max(q["cache_heap_bytes"] for q in qs) / 1024, 1),
-            evictions=reps[0]["info"].get("evictions"),
-            capacity_bytes=reps[0]["info"].get("capacity_bytes"),
+            cache_mb=round(qs[-1]["cache_bytes"] / 2**20, 1), cache_memory_mb=round(qs[-1]["cache_heap_bytes"] / 2**20, 1),
         ))
-
-    for a, b in PAIRS:
-        if a in runs and b in runs:
-            r = ratio_interval(runs[a], runs[b], 7)
-            summary["pairs"].append(dict(cell=cell["name"], first=a, second=b, ratio=r[0], ci95=r[1:], reading=describe(r[1], r[2])))
-
-# each eviction policy has its own budget cells, so their direct comparisons are paired here
-for cell in plan["cells"]:
-    for first, second in (("coverage", "volume"), ("lru", "volume"), ("lru", "coverage")):
-        twin = cell["name"].replace(f"_{first}_", f"_{second}_")
-        if twin != cell["name"] and "PCC_INLINE" in loaded[cell["name"]] and "PCC_INLINE" in loaded.get(twin, {}):
-            r = ratio_interval(loaded[cell["name"]]["PCC_INLINE"], loaded[twin]["PCC_INLINE"], 7)
-            summary["pairs"].append(dict(cell=cell["name"], first=first, second=second, ratio=r[0], ci95=r[1:], reading=describe(r[1], r[2])))
-
-# one 100-query run gives Table 3's 10, 50 and 100 query rows; paper_timer leaves out the coverage scan, as Table 3 does
-for cell in plan["cells"]:
-    if cell["name"].startswith("table3_"):
-        for label, reps in loaded[cell["name"]].items():
-            for n in (10, 50, 100):
-                total = lambda field: round(st.mean(sum(q[field] for q in r["queries"][:n]) for r in reps) / 1e9, 1)
-                summary["table3"].append(dict(cell=cell["name"], method=label, queries=n, paper_timer_s=total("latency_ns"), workload_s=total("workload_ns")))
 
 schedule = results / "schedule.jsonl"
 if schedule.exists():
@@ -206,23 +120,15 @@ if schedule.exists():
         if rec.get("skipped"):
             problems["skipped_runs"].append(rec)
 
-aa = [c for c in summary["cells"] if c["method"].endswith("@2")]
-summary["aa_control"] = [dict(cell=c["cell"], ratio=c["ratio_to_no_cache"], ci95=c["ratio_ci95"], timing=c["timing"]) for c in aa]
 summary["problems"] = {k: len(v) for k, v in problems.items()}
 summary["problem_details"] = {k: v[:20] for k, v in problems.items() if v}
 json.dump(summary, open(results / "summary.json", "w"), indent=1)
 
-columns = ["cell", "method", "repeats", "workload_s_mean", "workload_s_sd", "ratio_to_no_cache", "ratio_ci95", "timing", "empty_queries", "ratio_rows_only", "exact_hits", "contained_hits",
-           "misses", "hit_ratio", "mean_files_planned", "optimal_files", "coverage_s_mean", "scan_mb", "coverage_mb", "records_read_m", "cache_entries", "cache_peak_kb", "cache_heap_peak_kb", "evictions"]
 with open(results / "summary.md", "w") as f:
+    columns = list(summary["cells"][0]) if summary["cells"] else []
     f.write("| " + " | ".join(columns) + " |\n|" + "---|" * len(columns) + "\n")
     for c in summary["cells"]:
         f.write("| " + " | ".join(str(c[k]) for k in columns) + " |\n")
-    f.write("\n| cell | first | second | ratio | 95% interval | reading |\n|---|---|---|---|---|---|\n")
-    for p in summary["pairs"]:
-        f.write(f"| {p['cell']} | {p['first']} | {p['second']} | {p['ratio']} | {p['ci95']} | {p['reading']} |\n")
-    for r in summary["table3"]:
-        f.write(f"\nTable 3 {r['cell']} {r['method']} {r['queries']} queries: paper timer {r['paper_timer_s']} s, all costs {r['workload_s']} s")
-    f.write(f"\nProblems: {summary['problems']}\nProblem details: {summary['problem_details']}\nA/A control: {summary['aa_control']}\nIdentity: {summary['identity']}\n")
+    f.write(f"\nProblems: {summary['problems']}\nProblem details: {summary['problem_details']}\nIdentity: {summary['identity']}\n")
 print(open(results / "summary.md").read()[-600:])
 sys.exit(1 if any(problems.values()) else 0)

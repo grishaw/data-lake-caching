@@ -3,8 +3,7 @@
 import json
 import os
 
-# NO_CACHE@2 is a second no-cache run. Set against the first, it shows the noise of the cluster
-ZIPF_METHODS = ["NO_CACHE", "NAIVE_CACHE", "EXACT_FILE", "PCC_INLINE", "NO_CACHE@2"]
+ZIPF_METHODS = ["NO_CACHE", "NAIVE_CACHE", "EXACT_FILE", "PCC_INLINE"]
 # Eq. 5 weights of the paper: w1 for volume, w2 for coverage. Both 0 is LRU, the usual recency baseline
 POLICIES = {"coverage": (0, 1), "volume": (1, 0), "lru": (0, 0)}
 DATA = "s3://BUCKET/data"

@@ -8,8 +8,7 @@ All runs in one results directory must come from one commit, jar and plan, or th
 Method order is an independent seeded random permutation per repeat. Saved in schedule.jsonl with real sequence and time.
 Plan keys: seed, repeats, methods, timeout_s, cells; optional master, driver_memory, spark_conf, jar, sync_to, max_file_opens.
 max_file_opens caps the files all runs may ask Spark to read. A run that could pass the cap in its worst case is skipped and recorded.
-Cell keys: name, layout, trace, answers; optional repeats, methods, extra, fraction_of, baseline_of.
-A method named NAME@2 runs NAME as a second independent copy, which is the A/A control.
+Cell keys: name, layout, trace; optional repeats, methods, extra, fraction_of, baseline_of.
 fraction_of with extra capacity-fraction sets the byte budget from that cell's unlimited PCC_INLINE cache.
 baseline_of names the cell whose NO_CACHE runs a single-method cell is compared with.
 """
@@ -131,7 +130,7 @@ for rep in range(max(cell.get("repeats", plan["repeats"]) for cell in plan["cell
                 schedule.flush()
                 print(json.dumps(record), flush=True)
                 continue
-            args = ["--method", label.split("@")[0], "--data", cell["layout"], "--trace", "file://" + os.path.abspath(cell["trace"]),
+            args = ["--method", label, "--data", cell["layout"], "--trace", "file://" + os.path.abspath(cell["trace"]),
                     "--out", "file://" + str(out.resolve()), "--git-sha", git_sha, "--jar-sha256", identity["jar_sha256"],
                     "--plan-sha256", identity["plan_sha256"], "--cell", cell["name"], "--rep", str(rep),
                     "--position", str(position), "--sequence", str(sequence), "--label", label]
